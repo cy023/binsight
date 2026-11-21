@@ -129,7 +129,8 @@ function hydrateLayoutFromFile(layoutFilePath, binFilePath, baselineFilePath = n
 }
 
 /**
- * Smartly match a binary/hex file to a discovered Layout Profile or the most relevant Schema (across all 4 schema modes)
+ * Smartly match a binary/hex file to a discovered Layout Profile or the most relevant Schema (across all 4 schema
+ * modes)
  */
 function matchBestConfigForFile(filePath, allSchemas, discoveredLayouts) {
   const stem = path.parse(filePath).name.toLowerCase();
@@ -146,14 +147,17 @@ function matchBestConfigForFile(filePath, allSchemas, discoveredLayouts) {
   let bestScore = -1;
 
   for (const sch of allSchemas) {
-    const primaryName = `${sch.name} ${sch.filePath ? path.basename(sch.filePath) : sch.id}`.toLowerCase();
+    const schemaName = String(sch.name || '').toLowerCase();
+    const fileOrId = String(sch.filePath ? path.basename(sch.filePath) : sch.id || '').toLowerCase();
     const descText = `${sch.mode} ${sch.description || ''}`.toLowerCase();
     let score = 0;
     for (const tok of tokens) {
-      if (primaryName.includes(tok))
-        score += 20;
+      if (schemaName.includes(tok))
+        score += 25;
+      else if (fileOrId.includes(tok))
+        score += 15;
       else if (descText.includes(tok))
-        score += 3;
+        score += 2;
     }
     if (sch.filePath) score += 1;
 

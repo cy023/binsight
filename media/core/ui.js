@@ -121,40 +121,42 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
 }
 
 (function initUiScaleControl() {
-  const scaleSelect = document.getElementById('ui-scale-select');
-  if (!scaleSelect) return;
-  const ZOOM_STEPS = [0.75, 0.85, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.65, 1.75];
-  const applyScale = (val) => {
+  const rangeEl = document.getElementById('ui-zoom-range');
+  const resetBtn = document.getElementById('ui-zoom-reset');
+  const minusBtn = document.getElementById('ui-zoom-minus');
+  const plusBtn = document.getElementById('ui-zoom-plus');
+  if (!rangeEl && !resetBtn) return;
+
+  let currentScale = 1;
+  const clampScale = (val) => {
     const num = Number(val);
-    const safe = Number.isFinite(num) && num >= 0.7 && num <= 1.8 ? num : 1;
-    document.body.style.zoom = safe === 1 ? '' : String(safe);
-    scaleSelect.value = String(safe);
+    if (!Number.isFinite(num)) return 1;
+    return Math.round(Math.max(0.6, Math.min(2.0, num)) * 100) / 100;
   };
+  const applyScale = (val, persist = false) => {
+    currentScale = clampScale(val);
+    document.body.style.zoom = currentScale === 1 ? '' : String(currentScale);
+    const pct = Math.round(currentScale * 100);
+    if (rangeEl) rangeEl.value = String(pct);
+    if (resetBtn) resetBtn.textContent = `${pct}%`;
+    if (persist) patchUiState({uiScale: currentScale});
+  };
+
   const saved = getUiState().uiScale;
-  if (saved !== undefined) applyScale(saved);
-  scaleSelect.addEventListener('change', () => {
-    applyScale(scaleSelect.value);
-    patchUiState({uiScale: Number(scaleSelect.value)});
-  });
+  applyScale(saved !== undefined ? saved : 1, false);
+
+  rangeEl?.addEventListener('input', () => applyScale(Number(rangeEl.value) / 100, false));
+  rangeEl?.addEventListener('change', () => applyScale(Number(rangeEl.value) / 100, true));
+  minusBtn?.addEventListener('click', () => applyScale(currentScale - 0.05, true));
+  plusBtn?.addEventListener('click', () => applyScale(currentScale + 0.05, true));
+  resetBtn?.addEventListener('click', () => applyScale(1, true));
+
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '0') {
       e.preventDefault();
-      const cur = Number(scaleSelect.value) || 1;
-      let next = 1;
-      if (e.key === '=' || e.key === '+') {
-        next = ZOOM_STEPS.find((s) => s > cur + 0.001) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
-      } else if (e.key === '-') {
-        for (let i = ZOOM_STEPS.length - 1; i >= 0; i--) {
-          if (ZOOM_STEPS[i] < cur - 0.001) {
-            next = ZOOM_STEPS[i];
-            break;
-          }
-        }
-        if (cur <= ZOOM_STEPS[0]) next = ZOOM_STEPS[0];
-      }
-      applyScale(next);
-      patchUiState({uiScale: next});
+      const next = e.key === '0' ? 1 : currentScale + (e.key === '-' ? -0.1 : 0.1);
+      applyScale(next, true);
     }
   });
 })();
@@ -206,6 +208,118 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
 
   modeSelect?.addEventListener('change', updateModeUi);
 
+  const submitModal = () => {
+    const mode = modeSelect?.value === 'text' ? 'text' : 'hex';
+    const text = textarea?.value || '';
+    if (mode === 'text') {
+      if (text.length === 0) {
+        if (errEl) errEl.textContent = 'Please enter or paste some text.';
+        return;
+      }
+    } else if (!/[0-9a-fA-F]{2}/.test(text)) {
+      if (errEl) errEl.textContent = 'Please paste at least one valid hex byte.';
+      return;
+    }
+    if (errEl) errEl.textContent = '';
+    closeModal();
+    if (pasteTarget === 'baseline') {
+      vscode.postMessage({type: 'loadBaselinePasted', mode, text});
+    } else {
+      vscode.postMessage({type: 'loadPastedHex', mode, text});
+    }
+  };
+  openBtn?.addEventListener('click', () => openModalFor('scratchpad'));
+  window.addEventListener('message', (event) => {
+    if (event.data?.type === 'openPasteModalForBaseline') {
+      openModalFor('baseline');
+    }
+  });
+  document.getElementById('btn-paste-hex-close')?.addEventListener('click', closeModal);
+  document.getElementById('btn-paste-hex-cancel')?.addEventListener('click', closeModal);
+  document.getElementById('btn-paste-hex-load')?.addEventListener('click', submitModal);
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+  textarea?.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitModal();
+    }
+  });
+})();
+
+function renderEmptyState({title, description, actions = []}) {
+  const actionsHtml = actions.length > 0 ?
+      `<div class="empty-state-actions">${
+          actions
+              .map(
+                  (a) => `<button class="btn ${a.primary ? 'btn-primary' : ''}" ${
+                      a.id ? `id="${escapeHtml(a.id)}"` : ''} ${
+                      a.action ? `data-empty-action="${escapeHtml(a.action)}"` : ''}>${escapeHtml(a.label)}</button>`)
+              .join('')}</div>` :
+      '';
+  return `<div class="empty-state-box">
+    <h3>${escapeHtml(title)}</h3>
+    <p class="hint">${escapeHtml(description)}</p>
+    ${actionsHtml}
+  </div>`;
+}
+
+function initResizableTableColumns(tableEl, stateKey, onReset = null) {
+  if (!tableEl) return;
+  const ths = Array.from(tableEl.querySelectorAll('thead th[data-col-key]'));
+  if (ths.length === 0) return;
+
+  const savedCols = getUiState().tableCols?.[stateKey] || {};
+  ths.forEach((th) => {
+    const key = th.dataset.colKey;
+    const savedW = savedCols[key];
+    if (typeof savedW === 'number' && savedW >= 44) {
+      th.style.width = `${savedW}px`;
+    }
+    const handle = document.createElement('span');
+    handle.className = 'col-resizer';
+    handle.title = 'Drag to resize column · Double-click to reset';
+    th.appendChild(handle);
+
+    handle.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const tableCols = {...(getUiState().tableCols || {})};
+      delete tableCols[stateKey];
+      patchUiState({tableCols});
+      if (typeof onReset === 'function') onReset();
+    });
+
+    handle.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startW = th.getBoundingClientRect().width;
+      handle.classList.add('resizing');
+      document.body.style.cursor = 'col-resize';
+
+      const onMove = (me) => {
+        const nextW = Math.max(44, Math.round(startW + (me.clientX - startX)));
+        th.style.width = `${nextW}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        handle.classList.remove('resizing');
+        document.body.style.cursor = '';
+        const widths = {};
+        ths.forEach((h) => {
+          widths[h.dataset.colKey] = Math.max(44, Math.round(h.getBoundingClientRect().width));
+        });
+        const tableCols = {...(getUiState().tableCols || {}), [stateKey]: widths};
+        patchUiState({tableCols});
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  });
+}
 
   return {
     populateModeSchemaSelect,
@@ -213,9 +327,11 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
     bindEditSchemaButton,
     updatePagination,
     initSplitResizer,
+    initResizableTableColumns,
     renderRuleHitsBox,
     updateAnomalyBar,
-    findNextAnomalyMatch
+    findNextAnomalyMatch,
+    renderEmptyState
   };
 }
 window.BinsightUi = {bindCoreUi};

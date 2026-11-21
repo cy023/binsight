@@ -52,9 +52,24 @@ function restoreSelectOption(selectEl, savedValue) {
   return changed;
 }
 
+function showToast(message, type = 'info', durationMs = 2400) {
+  const container = document.getElementById('toast-container');
+  if (!container || !message) return;
+  const el = document.createElement('div');
+  el.className = `toast-item toast-${type}`;
+  el.textContent = String(message);
+  container.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 200);
+  }, durationMs);
+}
+
 function copyWithFeedback(text, btnEl) {
   if (text === undefined || text === null) return;
   vscode.postMessage({type: 'copyText', text: String(text)});
+  showToast('Copied to clipboard', 'ok', 1600);
   if (btnEl) {
     const orig = btnEl.dataset.origLabel || btnEl.textContent;
     btnEl.dataset.origLabel = orig;
@@ -124,7 +139,8 @@ document.getElementById('btn-jump-back')?.addEventListener('click', () => {
 document.addEventListener('click', (e) => {
   // Auto-close open toolbar dropdowns when clicking outside or clicking an action button inside
   document.querySelectorAll('details.cmd-more[open]').forEach((det) => {
-    if (!det.contains(e.target) || e.target.closest('.cmd-more-menu .btn')) {
+    const clickedMenuAction = e.target.closest('.cmd-more-menu .btn') && !e.target.closest('.hud-zoom-row');
+    if (!det.contains(e.target) || clickedMenuAction) {
       det.removeAttribute('open');
     }
   });
@@ -153,11 +169,32 @@ const TAB_TO_MODE = {
   'tab-hex': 'hexEditor'
 };
 
+const shortcutModal = document.getElementById('shortcut-modal');
+function toggleShortcutModal(forceOpen) {
+  if (!shortcutModal) return;
+  const open = typeof forceOpen === 'boolean' ? forceOpen : shortcutModal.classList.contains('hidden');
+  shortcutModal.classList.toggle('hidden', !open);
+}
+document.getElementById('btn-shortcuts')?.addEventListener('click', () => toggleShortcutModal(true));
+document.getElementById('btn-shortcuts-menu')?.addEventListener('click', () => toggleShortcutModal(true));
+document.getElementById('btn-shortcut-close')?.addEventListener('click', () => toggleShortcutModal(false));
+shortcutModal?.addEventListener('click', (e) => {
+  if (e.target === shortcutModal) toggleShortcutModal(false);
+});
+
 document.addEventListener('keydown', (e) => {
   const pasteModal = document.getElementById('paste-hex-modal');
   if (pasteModal && !pasteModal.classList.contains('hidden')) {
     if (e.key === 'Escape') {
       pasteModal.classList.add('hidden');
+      e.preventDefault();
+    }
+    return;
+  }
+
+  if (shortcutModal && !shortcutModal.classList.contains('hidden')) {
+    if (e.key === 'Escape' || e.key === '?') {
+      toggleShortcutModal(false);
       e.preventDefault();
     }
     return;
@@ -198,6 +235,12 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (e.key === '?') {
+    e.preventDefault();
+    toggleShortcutModal(true);
+    return;
+  }
+
   if (e.key === '/') {
     const inputId = TAB_SEARCH_INPUT[activeTabId];
     const inputEl = inputId && document.getElementById(inputId);
@@ -229,46 +272,21 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// UI Scale selector (persisted via vscode.setState)
-  const submitModal = () => {
-    const mode = modeSelect?.value === 'text' ? 'text' : 'hex';
-    const text = textarea?.value || '';
-    if (mode === 'text') {
-      if (text.length === 0) {
-        if (errEl) errEl.textContent = 'Please enter or paste some text.';
-        return;
-      }
-    } else if (!/[0-9a-fA-F]{2}/.test(text)) {
-      if (errEl) errEl.textContent = 'Please paste at least one valid hex byte.';
-      return;
-    }
-    if (errEl) errEl.textContent = '';
-    closeModal();
-    if (pasteTarget === 'baseline') {
-      vscode.postMessage({type: 'loadBaselinePasted', mode, text});
-    } else {
-      vscode.postMessage({type: 'loadPastedHex', mode, text});
-    }
-  };
-  openBtn?.addEventListener('click', () => openModalFor('scratchpad'));
-  window.addEventListener('message', (event) => {
-    if (event.data?.type === 'openPasteModalForBaseline') {
-      openModalFor('baseline');
-    }
-  });
-  document.getElementById('btn-paste-hex-close')?.addEventListener('click', closeModal);
-  document.getElementById('btn-paste-hex-cancel')?.addEventListener('click', closeModal);
-  document.getElementById('btn-paste-hex-load')?.addEventListener('click', submitModal);
-  modal?.addEventListener('click', (e) => {
-    if (e.target === modal) closeModal();
-  });
-  textarea?.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      submitModal();
-    }
-  });
-})();
+const SCHEMA_MODE_TARGETS = {
+  'struct-view': {tabId: 'tab-struct-view', modeKey: 'structView', label: 'Struct View'},
+  'record-trace': {tabId: 'tab-record-trace', modeKey: 'recordTrace', label: 'Record Trace'},
+  'protocol-analyze': {tabId: 'tab-protocol-analyze', modeKey: 'protocolAnalyze', label: 'Protocol Analyze'},
+  'registers': {tabId: 'tab-registers', modeKey: 'registers', label: 'Registers'}
+};
+
+function openSchemaInTab(schemaId, baseOffset = 0) {
+  const sch = schemaId ? schemas.find((s) => s.id === schemaId) : null;
+  const target = sch ? SCHEMA_MODE_TARGETS[sch.mode] : null;
+  if (!sch || !target) return false;
+  window.Binsight?.modes?.[target.modeKey]?.openWithSchema?.(sch.id, baseOffset || 0);
+  switchTab(target.tabId);
+  return true;
+}
 
 const baseB = {
   vscode,
@@ -277,6 +295,8 @@ const baseB = {
   discoveredLayouts,
   defaultSchema,
   getSchemaById,
+  SCHEMA_MODE_TARGETS,
+  openSchemaInTab,
   parseAddressInput,
   toHex,
   escapeHtml,
@@ -287,7 +307,8 @@ const baseB = {
   getUiState,
   patchUiState,
   restoreSelectOption,
-  copyWithFeedback
+  copyWithFeedback,
+  showToast
 };
 const uiApi = window.BinsightUi.bindCoreUi(baseB);
 window.Binsight = {

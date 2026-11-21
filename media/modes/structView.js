@@ -15,23 +15,35 @@ const {
 
 const slSchemaSelect = document.getElementById('sl-schema-select');
 const slOffsetInput = document.getElementById('sl-offset-input');
-const slEndianSelect = document.getElementById('sl-endian-select');
+const slEndianToggle = document.getElementById('sl-endian-toggle');
 const slSearchInput = document.getElementById('sl-search');
 let slBytes = (report.initialSegments && report.initialSegments[0]?.bytes) || [];
 let slBaselineBytes = null;
+
+function getSlEndian() {
+  return slEndianToggle?.dataset.endian === 'big' ? 'big' : 'little';
+}
+
+function setSlEndian(endian) {
+  if (!slEndianToggle) return;
+  const norm = endian === 'big' ? 'big' : 'little';
+  slEndianToggle.dataset.endian = norm;
+  slEndianToggle.textContent = norm === 'big' ? 'BE' : 'LE';
+  slEndianToggle.classList.toggle('active', norm === 'big');
+}
 
 function populateStructViewSelect() {
   if (!slSchemaSelect) return;
   populateModeSchemaSelect(slSchemaSelect, 'struct-view');
   const active = getSchemaById(slSchemaSelect.value);
-  if (active && slEndianSelect) slEndianSelect.value = active.endianness || 'little';
+  if (active) setSlEndian(active.endianness || 'little');
 }
 
 function renderStructView() {
   const container = document.getElementById('sl-container');
   if (!container || !slSchemaSelect) return;
   const schema = getSchemaById(slSchemaSelect.value);
-  const endian = slEndianSelect ? slEndianSelect.value : 'little';
+  const endian = getSlEndian();
   const q = slSearchInput ? slSearchInput.value.trim().toLowerCase() : '';
   const baseOff = parseAddressInput(slOffsetInput?.value, 0);
 
@@ -44,7 +56,36 @@ function renderStructView() {
       fields.filter((f) => !q || f.name.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q));
 
   if (filtered.length === 0) {
-    container.innerHTML = '<p class="hint">No struct fields match your filter.</p>';
+    if (fields.length === 0 && B.renderEmptyState) {
+      container.innerHTML = B.renderEmptyState({
+        title: 'No Struct Fields Defined',
+        description: 'The selected schema does not define any struct fields. Choose another schema or edit its JSON.',
+        actions: [
+          {id: 'sl-empty-edit-json', label: 'Edit Schema JSON', primary: true},
+          {id: 'sl-empty-open-hex', label: 'Open Hex Editor'}
+        ]
+      });
+      document.getElementById('sl-empty-edit-json')?.addEventListener('click', () => {
+        document.getElementById('sl-edit-json-btn')?.click();
+      });
+      document.getElementById('sl-empty-open-hex')?.addEventListener('click', () => {
+        B.switchTab?.('tab-hex');
+      });
+    } else if (B.renderEmptyState) {
+      container.innerHTML = B.renderEmptyState({
+        title: 'No Matching Struct Members',
+        description: `No fields match "${q}".`,
+        actions: [{id: 'sl-empty-clear-filter', label: 'Clear Filter', primary: true}]
+      });
+      document.getElementById('sl-empty-clear-filter')?.addEventListener('click', () => {
+        if (slSearchInput) {
+          slSearchInput.value = '';
+          renderStructView();
+        }
+      });
+    } else {
+      container.innerHTML = '<p class="hint">No struct fields match your filter.</p>';
+    }
     return;
   }
 
@@ -55,13 +96,12 @@ function renderStructView() {
             const absOff = baseOff + f.offset;
             const baseRes = slBaselineBytes ? decodeEntryFieldValue(slBaselineBytes, f, endian) : null;
             const isDiff = Boolean(baseRes && baseRes.hex !== res.hex);
+            const relHex = B.toHex(f.offset, 2);
+            const absHex = B.toHex(absOff, 4);
             return `
           <tr class="${isDiff ? 'diff-baseline' : ''}">
-            <td class="bf-mono" style="color:var(--muted);">+0x${
-                f.offset.toString(16).toUpperCase().padStart(
-                    2, '0')} <span class="jump-offset-link" data-jump-file-offset="${absOff}" data-jump-length="${
-                f.size}" title="Jump to Hex Editor (@0x${absOff.toString(16).toUpperCase().padStart(4, '0')})">@0x${
-                absOff.toString(16).toUpperCase().padStart(4, '0')}</span></td>
+            <td class="bf-mono"><span class="jump-offset-link" data-jump-file-offset="${absOff}" data-jump-length="${
+                f.size}" title="Member +${relHex} · Jump to Hex Editor (@${absHex})">@${absHex}</span></td>
             <td class="bf-mono">${f.size} B</td>
             <td class="bf-mono"><strong>${escapeHtml(f.name)}</strong></td>
             <td class="bf-mono">${escapeHtml(res.hex)}</td>
@@ -76,25 +116,26 @@ function renderStructView() {
 
   container.innerHTML = `
       <div class="term-box-hdr">${escapeHtml(schema.name)} (${schema.byteSpan} Bytes, ${endian.toUpperCase()})</div>
-      <table class="data-table">
+      <table class="data-table resizable-cols">
         <thead>
           <tr>
-            <th style="width:130px;">Offset</th>
-            <th style="width:55px;">Size</th>
-            <th style="width:180px;">Member</th>
-            <th style="width:140px;">Raw Hex</th>
-            <th style="width:190px;">Decoded Value</th>
-            <th>Description</th>
+            <th data-col-key="offset" style="width:88px;">Offset</th>
+            <th data-col-key="size" style="width:60px;">Size</th>
+            <th data-col-key="member" style="width:180px;">Member</th>
+            <th data-col-key="hex" style="width:140px;">Raw Hex</th>
+            <th data-col-key="value" style="width:190px;">Decoded Value</th>
+            <th data-col-key="desc">Description</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>`;
+  B.initResizableTableColumns?.(container.querySelector('.data-table'), 'structView', renderStructView);
 }
 
 function requestStructViewSlice(syncEndian = false) {
   if (!slSchemaSelect) return;
   const sch = getSchemaById(slSchemaSelect.value);
-  if (syncEndian && sch && slEndianSelect) slEndianSelect.value = sch.endianness || 'little';
+  if (syncEndian && sch) setSlEndian(sch.endianness || 'little');
   vscode.postMessage({
     type: 'readSegmentSlice',
     segmentId: '__struct_view__',
@@ -104,10 +145,12 @@ function requestStructViewSlice(syncEndian = false) {
 }
 
 function saveStructViewState() {
-  patchUiState({slSchemaId: slSchemaSelect?.value, slOffset: slOffsetInput?.value, slEndian: slEndianSelect?.value});
+  patchUiState({slSchemaId: slSchemaSelect?.value, slOffset: slOffsetInput?.value, slEndian: getSlEndian()});
 }
 
 let needsWorkingRefresh = false;
+let hasRendered = false;
+let pendingInitialReload = false;
 
 B.modes.structView = {
   init() {
@@ -119,11 +162,16 @@ B.modes.structView = {
       saveStructViewState();
       requestStructViewSlice(false);
     });
-    slEndianSelect?.addEventListener('change', () => {
+    slEndianToggle?.addEventListener('click', () => {
+      setSlEndian(getSlEndian() === 'big' ? 'little' : 'big');
       saveStructViewState();
       renderStructView();
     });
-    slSearchInput?.addEventListener('input', renderStructView);
+    let slSearchTimer = null;
+    slSearchInput?.addEventListener('input', () => {
+      clearTimeout(slSearchTimer);
+      slSearchTimer = setTimeout(renderStructView, 90);
+    });
     bindEditSchemaButton('sl-edit-json-btn', slSchemaSelect, 'struct-view');
     populateStructViewSelect();
 
@@ -133,15 +181,31 @@ B.modes.structView = {
       slOffsetInput.value = ui.slOffset;
       needsReload = true;
     }
-    restoreSelectOption(slEndianSelect, ui.slEndian);
-    renderStructView();
-    if (needsReload) requestStructViewSlice(false);
+    if (ui.slEndian === 'little' || ui.slEndian === 'big') setSlEndian(ui.slEndian);
+    pendingInitialReload = needsReload;
   },
   onActivate() {
+    if (!hasRendered) {
+      hasRendered = true;
+      renderStructView();
+      if (pendingInitialReload) {
+        pendingInitialReload = false;
+        requestStructViewSlice(false);
+      }
+      return;
+    }
     if (needsWorkingRefresh) {
       needsWorkingRefresh = false;
       requestStructViewSlice(false);
     }
+  },
+  openWithSchema(schemaId, baseOffset) {
+    hasRendered = true;
+    pendingInitialReload = false;
+    if (slSchemaSelect) slSchemaSelect.value = schemaId;
+    if (slOffsetInput) slOffsetInput.value = B.toHex(baseOffset || 0, 4);
+    saveStructViewState();
+    requestStructViewSlice(true);
   },
   handleMessage(msg) {
     if (msg.type === 'workingCopySynced') {

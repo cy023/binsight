@@ -23,9 +23,10 @@ function getWebviewHtml(context, webview, initialReport) {
   const styleUri = webview.asWebviewUri(vscode.Uri.file(path.join(mediaDir, 'main.css')));
   const nonce = getNonce();
   const scriptFiles = [
-    'core/math.js', 'core/protocolRenderer.js', 'core/ui.js', 'core.js', 'modes/hexEditor.js',
-    'modes/structView.js', 'modes/recordTrace.js', 'modes/protocolAnalyze.js', 'modes/registers/state.js',
-    'modes/registers/render.js', 'modes/registers/index.js', 'main.js'
+    'core/math.js', 'core/protocolRenderer.js', 'core/ui.js', 'core.js', 'modes/hex/codec.js', 'modes/hex/state.js',
+    'modes/hex/render.js', 'modes/hex/actions.js', 'modes/hex/index.js', 'modes/structView.js', 'modes/recordTrace.js',
+    'modes/protocolAnalyze.js', 'modes/registers/state.js', 'modes/registers/render.js', 'modes/registers/index.js',
+    'main.js'
   ];
   const scriptsHtml = scriptFiles
                           .map((rel) => {
@@ -33,7 +34,10 @@ function getWebviewHtml(context, webview, initialReport) {
                             return `<script nonce="${nonce}" src="${uri}"></script>`;
                           })
                           .join('\n  ');
-  const serializedReport = JSON.stringify(initialReport).replace(/</g, '\\u003c');
+  const compactReport = Array.isArray(initialReport?.schemas)
+      ? {...initialReport, schemas: initialReport.schemas.map(({sourceText, ...rest}) => rest)}
+      : initialReport;
+  const serializedReport = JSON.stringify(compactReport).replace(/</g, '\\u003c');
   const template = fs.readFileSync(path.join(mediaDir, 'webview.html'), 'utf8');
 
   return template.replaceAll('{{CSP_SOURCE}}', webview.cspSource)

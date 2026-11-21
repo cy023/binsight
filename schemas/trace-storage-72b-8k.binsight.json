@@ -2,7 +2,7 @@
   "id": "builtin-repeat-72b-8k",
   "schemaVersion": "1.0",
   "mode": "record-trace",
-  "name": "STORAGE_TRACE_72B (Repeat Struct)",
+  "name": "STORAGE_TRACE_72B (8KB Block)",
   "description": "72-Byte Trace Entries packed inside 8 KB (8192 B) blocks; 56 B remainder per block is padding.",
   "endianness": "little",
   "blockSize": 8192,

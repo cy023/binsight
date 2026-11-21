@@ -150,6 +150,7 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
     endianness,
     baseAddress,
     rules: Array.isArray(raw.rules) ? raw.rules : [],
+    aiSummary: raw.aiSummary && typeof raw.aiSummary === 'object' ? raw.aiSummary : null,
     registers: [],
     groups: [],
     sourceText
@@ -185,7 +186,8 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
                                     schemaId: String(v.embeddedProtocol.schemaId || 'builtin-protocol-ufs-upiu'),
                                     offset: parseNumber(v.embeddedProtocol.offset, 0),
                                     length: parseNumber(v.embeddedProtocol.length, 32)
-                                  } : null,
+                                  } :
+                                                                         null,
                                   fields: normalizeEntryFieldList(v.fields || [])
                                 })),
       defaultVariant: {
@@ -207,10 +209,11 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
       dataSegLenOffset:
           raw.packetFraming?.dataSegLenOffset !== undefined ? parseNumber(raw.packetFraming.dataSegLenOffset, -1) : -1
     };
-    const normalizeRows = (rows) => (rows || []).map((r, rIdx) => ({
-      row: r.row !== undefined ? Number(r.row) : rIdx,
-      fields: (r.fields || []).map(normalizeBitField).sort((a, b) => b.msb - a.msb)
-    }));
+    const normalizeRows = (rows) =>
+        (rows || []).map((r, rIdx) => ({
+                           row: r.row !== undefined ? Number(r.row) : rIdx,
+                           fields: (r.fields || []).map(normalizeBitField).sort((a, b) => b.msb - a.msb)
+                         }));
     const payloadSchemas = {};
     if (raw.payloadSchemas && typeof raw.payloadSchemas === 'object') {
       for (const [k, ps] of Object.entries(raw.payloadSchemas)) {
@@ -236,7 +239,8 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
             subVariants: v.subVariants ? {
               discriminator: normalizeDiscriminator(v.subVariants.discriminator, 0xff),
               variants: normalizeVariantMap(v.subVariants.variants, 'SUB', (sv) => ({rows: normalizeRows(sv.rows)}))
-            } : null
+            } :
+                                         null
           }))
     };
   }

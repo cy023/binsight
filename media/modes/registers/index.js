@@ -28,7 +28,7 @@ const {
   renderAllSegments
 } = registersInternal;
 
-const chkEditMode = document.getElementById('chk-edit-mode');
+const btnRegEditToggle = document.getElementById('btn-reg-edit-toggle');
 const chkHideReserved = document.getElementById('chk-hide-reserved');
 const chkShowBitGrid = document.getElementById('chk-show-bitgrid');
 const chkPinnedOnly = document.getElementById('chk-pinned-only');
@@ -38,8 +38,8 @@ const layoutSelect = document.getElementById('layout-select');
 const segsContainer = document.getElementById('segments-container');
 
 function bindToolbarEvents() {
-  chkEditMode.addEventListener('change', () => {
-    state.editMode = chkEditMode.checked;
+  btnRegEditToggle?.addEventListener('click', () => {
+    state.editMode = !state.editMode;
     updateTopStatusBar();
     renderAllSegments();
   });
@@ -68,10 +68,15 @@ function bindToolbarEvents() {
     renderAllSegments();
   });
 
+  let regSearchTimer = null;
   regSearchInput.addEventListener('input', (e) => {
-    state.searchFilter = e.target.value.trim().toLowerCase();
-    patchUiState({regSearch: e.target.value});
-    renderAllSegments();
+    const val = e.target.value;
+    clearTimeout(regSearchTimer);
+    regSearchTimer = setTimeout(() => {
+      state.searchFilter = val.trim().toLowerCase();
+      patchUiState({regSearch: val});
+      renderAllSegments();
+    }, 90);
   });
 
   document.getElementById('btn-add-segment').addEventListener('click', () => {
@@ -133,7 +138,7 @@ function bindToolbarEvents() {
     vscode.postMessage({type: 'saveLayoutProfile', name: `${report.fileName} Multi-IP Layout`, segments: segExport});
   });
 
-  document.getElementById('btn-reset-all').addEventListener('click', () => {
+  document.getElementById('reg-banner-revert')?.addEventListener('click', () => {
     for (const seg of state.segments) {
       seg.workingBytes = seg.originalBytes.slice();
     }
@@ -141,7 +146,7 @@ function bindToolbarEvents() {
     renderAllSegments();
   });
 
-  document.getElementById('btn-save-as-bin').addEventListener('click', () => {
+  document.getElementById('reg-banner-save')?.addEventListener('click', () => {
     const patches =
         state.segments.map((seg) => ({label: seg.label, startOffset: seg.startOffset, bytes: seg.workingBytes}));
     vscode.postMessage({type: 'savePatchedBinaryAsNew', patches});
@@ -324,6 +329,7 @@ bindToolbarEvents();
 bindSegmentDelegation();
 
 let needsWorkingRefresh = false;
+let hasRendered = false;
 
 B.modes.registers = {
   init() {
@@ -352,9 +358,13 @@ B.modes.registers = {
     }
     populateLayoutSelect();
     updateTopStatusBar();
-    renderAllSegments();
   },
   onActivate() {
+    if (!hasRendered) {
+      hasRendered = true;
+      renderAllSegments();
+      return;
+    }
     if (needsWorkingRefresh) {
       needsWorkingRefresh = false;
       state.segments.forEach((seg) => requestSegmentSlice(seg));
@@ -439,7 +449,27 @@ B.modes.registers = {
       renderAllSegments();
       return true;
     }
-    return false;
+  return false;
+  },
+  openWithSchema(schemaId, baseOffset) {
+    hasRendered = true;
+    const sch = getSchemaById(schemaId);
+    if (!sch) return;
+    const off = baseOffset || 0;
+    let seg = state.segments.find((s) => s.schemaId === schemaId && s.startOffset === off);
+    if (!seg) {
+      seg = makeSegment({
+        label: `${sch.name.replace(/\s*\(.*\)$/, '')}_${state.segments.length}`,
+        startOffset: off,
+        hwBaseAddress: sch.baseAddress || 0,
+        schemaId: sch.id,
+        endianness: sch.endianness || 'little'
+      });
+      state.segments.push(seg);
+      requestSegmentSlice(seg);
+    }
+    updateTopStatusBar();
+    renderAllSegments();
   }
 };
 })(window.Binsight);

@@ -73,11 +73,12 @@ function renderRepeatEntryDetail(ent, sch) {
                    .map((f) => {
                      const val = decodeEntryFieldValue(ent.bytes, f, sch.endianness);
                      const fAbsOff = ent.fileOffset + (f.offset || 0);
+                     const absHex = toHex(fAbsOff, 6);
                      return `
           <tr>
             <td class="k" style="width:44%;"><span class="jump-offset-link" data-jump-file-offset="${
-                         fAbsOff}" data-jump-length="${f.size || 1}" title="Jump to Hex Editor (@${
-                         toHex(fAbsOff, 6)})">+${toHex(f.offset, 2)}</span> <strong>${escapeHtml(f.name)}</strong></td>
+                         fAbsOff}" data-jump-length="${f.size || 1}" title="Member +${toHex(f.offset, 2)} · Jump to Hex Editor (@${
+                         absHex})">@${absHex}</span> <strong>${escapeHtml(f.name)}</strong></td>
             <td class="v">${escapeHtml(val.decoded)} <span style="font-size:10.5px;color:var(--muted);">(${
                          escapeHtml(val.hex)})</span></td>
           </tr>`;
@@ -195,17 +196,18 @@ function renderRecordTraceView() {
                        .join('');
 
   tableWrap.innerHTML = `
-      <table class="data-table">
+      <table class="data-table resizable-cols">
         <thead>
           <tr>
-            <th style="width:68px;">Blk:Slot</th>
-            <th style="width:82px;">Offset</th>
-            <th style="width:160px;">Type</th>
-            <th>Summary</th>
+            <th data-col-key="loc" style="width:68px;">Blk:Slot</th>
+            <th data-col-key="offset" style="width:82px;">Offset</th>
+            <th data-col-key="type" style="width:160px;">Type</th>
+            <th data-col-key="summary">Summary</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>`;
+  B.initResizableTableColumns?.(tableWrap.querySelector('.data-table'), 'recordTrace', renderRecordTraceView);
 
   if (selectedRepeatIdx >= 0 && entries[selectedRepeatIdx]) {
     detailWrap.classList.remove('hidden');
@@ -247,6 +249,8 @@ function saveRepeatState() {
 }
 
 let needsWorkingRefresh = false;
+let hasRendered = false;
+let pendingInitialQuery = false;
 
 B.modes.recordTrace = {
   init() {
@@ -323,8 +327,7 @@ B.modes.recordTrace = {
       rsBlockInput.value = ui.rsBlockInput;
       needsQuery = true;
     }
-    renderRecordTraceView();
-    if (needsQuery) requestRepeatQuery(0);
+    pendingInitialQuery = needsQuery;
   },
   handleKeyDown(e) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -341,10 +344,28 @@ B.modes.recordTrace = {
     document.querySelector(`#rs-table-wrap [data-rs-idx="${selectedRepeatIdx}"]`)?.scrollIntoView({block: 'nearest'});
   },
   onActivate() {
+    if (!hasRendered) {
+      hasRendered = true;
+      renderRecordTraceView();
+      if (pendingInitialQuery) {
+        pendingInitialQuery = false;
+        requestRepeatQuery(0);
+      }
+      return;
+    }
     if (needsWorkingRefresh) {
       needsWorkingRefresh = false;
       requestRepeatQuery(repeatPage);
     }
+  },
+  openWithSchema(schemaId, baseOffset) {
+    hasRendered = true;
+    pendingInitialQuery = false;
+    if (rsSchemaSelect) rsSchemaSelect.value = schemaId;
+    if (rsOffsetInput) rsOffsetInput.value = toHex(baseOffset || 0, 4);
+    populateVariantFilterSelect(rsTypeFilter, rsSchemaSelect?.value, 'All Types');
+    saveRepeatState();
+    requestRepeatQuery(0);
   },
   handleMessage(msg) {
     if (msg.type === 'workingCopySynced') {

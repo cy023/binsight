@@ -134,6 +134,4 @@ function scanProtocolPackets(filePath, schema, options = {}) {
   }
 }
 
-module.exports = {
-  scanProtocolPackets
-};
+module.exports = {scanProtocolPackets};
