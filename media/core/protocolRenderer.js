@@ -126,14 +126,6 @@ function renderEmbeddedProtocolDiagram(bytes, absBaseOffset, protoSch) {
       <table class="kv-table" style="margin-top:8px;">${kvRowsHtml}</table>`;
 }
 
-window.Binsight = {
-  vscode,
-  report,
-  schemas,
-  discoveredLayouts,
-  defaultSchema,
-  getSchemaById,
-
 window.BinsightProto = {
   resolveProtocolPacketSpec,
   renderEmbeddedProtocolDiagram

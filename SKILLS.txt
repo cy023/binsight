@@ -1,0 +1,55 @@
+Binsight Development Skills Record
+=================================
+Migrated from: .agents/skills/
+Global location: /home/cy023/.gemini/config/skills/
+Migrated at: 2026-11-22
+
+Migrated Skills (16):
+---------------------
+1. archify
+   Create validated architecture, workflow, sequence, data-flow, lifecycle/state, ERD, class, tree, timeline, and waterfall diagrams as explorable standalone HTML, or one-page explainers.
+
+2. brainstorming
+   Structured ideation and design alignment before creating features or modifying behavior.
+
+3. diagnosing-superpowers
+   Diagnose why a superpowers session went wrong (repeated work, ignored plans, stumbles, skill triggers) or build a bug report.
+
+4. dispatching-parallel-agents
+   Coordinate 2+ independent tasks that can be worked on without shared state or sequential dependencies.
+
+5. executing-plans
+   Execute an implementation plan inline in the current session.
+
+6. finishing-a-development-branch
+   Guide integration decisions (merge, PR, cleanup) once implementation is complete and tests pass.
+
+7. receiving-code-review
+   Handle code review feedback with technical rigor and verification.
+
+8. requesting-code-review
+   Verify work meets requirements before merging or completing major tasks.
+
+9. subagent-driven-development
+   Execute implementation plans with independent tasks using subagents.
+
+10. systematic-debugging
+    Root-cause debugging workflow before proposing fixes for any bug or test failure.
+
+11. test-driven-development
+    Write tests before implementation code for features or bugfixes.
+
+12. using-git-worktrees
+    Ensure an isolated workspace exists before executing implementation plans.
+
+13. using-superpowers
+    Establish how to find and invoke skills before responding.
+
+14. verification-before-completion
+    Require running verification commands and confirming output before claiming completion.
+
+15. writing-plans
+    Create structured multi-step implementation plans from a spec or requirements.
+
+16. writing-skills
+    Create, edit, and verify new skills before deployment.

@@ -19,6 +19,8 @@ else if (report.initialMode === 'record-trace')
   switchTab('tab-record-trace');
 else if (report.initialMode === 'protocol-analyze')
   switchTab('tab-protocol-analyze');
-else
+else if (report.initialMode === 'registers')
   switchTab('tab-registers');
+else
+  switchTab('tab-hex');
 })(window.Binsight);

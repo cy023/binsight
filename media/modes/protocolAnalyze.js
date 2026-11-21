@@ -402,6 +402,8 @@ function saveProtocolState() {
 }
 
 let needsWorkingRefresh = false;
+let hasRendered = false;
+let pendingInitialScan = false;
 
 B.modes.protocolAnalyze = {
   init() {
@@ -494,8 +496,7 @@ B.modes.protocolAnalyze = {
     if (typeof ui.protoHideRsvd === 'boolean' && protoHideRsvd) protoHideRsvd.checked = ui.protoHideRsvd;
     if (typeof ui.protoShowDetails === 'boolean' && protoShowDetails) protoShowDetails.checked = ui.protoShowDetails;
 
-    renderProtocolView();
-    if (needsScan) requestProtocolScan(0);
+    pendingInitialScan = needsScan;
   },
   handleKeyDown(e) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -508,10 +509,28 @@ B.modes.protocolAnalyze = {
     });
   },
   onActivate() {
+    if (!hasRendered) {
+      hasRendered = true;
+      renderProtocolView();
+      if (pendingInitialScan) {
+        pendingInitialScan = false;
+        requestProtocolScan(0);
+      }
+      return;
+    }
     if (needsWorkingRefresh) {
       needsWorkingRefresh = false;
       requestProtocolScan(protoPage);
     }
+  },
+  openWithSchema(schemaId, baseOffset) {
+    hasRendered = true;
+    pendingInitialScan = false;
+    if (protoSchemaSelect) protoSchemaSelect.value = schemaId;
+    if (protoOffsetInput) protoOffsetInput.value = toHex(baseOffset || 0, 4);
+    populateVariantFilterSelect(protoTypeFilter, protoSchemaSelect?.value, 'All Packet Types');
+    saveProtocolState();
+    requestProtocolScan(0);
   },
   handleMessage(msg) {
     if (msg.type === 'workingCopySynced') {

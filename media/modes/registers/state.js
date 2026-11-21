@@ -128,22 +128,41 @@ function updateTopStatusBar() {
   }
 
   const statusPill = document.getElementById('pill-mode-status');
-  const resetBtn = document.getElementById('btn-reset-all');
-  const saveBinBtn = document.getElementById('btn-save-as-bin');
+  const editToggleBtn = document.getElementById('btn-reg-edit-toggle');
+  const regBanner = document.getElementById('reg-edit-banner');
+  const regBannerText = document.getElementById('reg-edit-banner-text');
+  const regBannerRevert = document.getElementById('reg-banner-revert');
+  const regBannerSave = document.getElementById('reg-banner-save');
 
-  if (!state.editMode) {
-    statusPill.textContent = modifiedSegCount > 0 ? `${modifiedSegCount} modified` : 'Read-Only';
-    statusPill.classList.toggle('dirty', modifiedSegCount > 0);
-    statusPill.classList.toggle('hidden', modifiedSegCount === 0);
-    resetBtn.classList.toggle('hidden', modifiedSegCount === 0);
-    saveBinBtn.classList.toggle('hidden', modifiedSegCount === 0);
-  } else {
-    statusPill.classList.remove('hidden');
-    statusPill.textContent = modifiedSegCount > 0 ? `Edit (${modifiedSegCount} mod)` : 'Edit';
-    statusPill.classList.add('dirty');
-    resetBtn.classList.toggle('hidden', modifiedSegCount === 0);
-    saveBinBtn.classList.remove('hidden');
+  if (editToggleBtn) {
+    editToggleBtn.classList.toggle('active', state.editMode);
+    editToggleBtn.setAttribute('aria-pressed', state.editMode ? 'true' : 'false');
+    editToggleBtn.textContent = state.editMode ? 'Editing' : 'Read-Only';
   }
+
+  if (statusPill) {
+    if (!state.editMode) {
+      statusPill.textContent = modifiedSegCount > 0 ? `${modifiedSegCount} modified` : 'Read-Only';
+      statusPill.classList.toggle('dirty', modifiedSegCount > 0);
+      statusPill.classList.toggle('hidden', modifiedSegCount === 0);
+    } else {
+      statusPill.classList.remove('hidden');
+      statusPill.textContent = modifiedSegCount > 0 ? `Edit (${modifiedSegCount} mod)` : 'Edit';
+      statusPill.classList.add('dirty');
+    }
+  }
+
+  const hasMods = modifiedSegCount > 0;
+  if (regBanner) {
+    regBanner.classList.toggle('hidden', !hasMods);
+    regBanner.classList.toggle('dirty', hasMods);
+  }
+  if (regBannerText && hasMods) {
+    regBannerText.textContent =
+        `${modifiedSegCount} segment${modifiedSegCount === 1 ? '' : 's'} modified · Changes are staged in working copy`;
+  }
+  regBannerRevert?.classList.toggle('hidden', !hasMods);
+  regBannerSave?.classList.toggle('hidden', !hasMods);
 }
 
 function populateLayoutSelect() {

@@ -12,7 +12,8 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const {analyzeFile, queryRepeatEntries, scanProtocolPackets, scanBaselineDiffs, readFileChunk} = require('../src/analyzer');
+const {analyzeFile, queryRepeatEntries, scanProtocolPackets, scanBaselineDiffs, readFileChunk} =
+    require('../src/analyzer');
 const {buildPatchOverlay} = require('../src/binaryIo');
 const {parseBinsightSchema} = require('../src/registerParser');
 
@@ -67,28 +68,28 @@ function generateAllSamples() {
         label: 'SYS_CTRL_MAIN',
         startOffset: '0x0000',
         hwBaseAddress: '0x40000000',
-        schema: '../schemas/04_sys-ctrl.binsight.json',
+        schema: '../schemas/reg-sys-ctrl.binsight.json',
         endianness: 'little'
       },
       {
         label: 'PCIE_PHY_LANE0',
         startOffset: '0x0100',
         hwBaseAddress: '0x40010000',
-        schema: '../schemas/05_pcie-phy.binsight.json',
+        schema: '../schemas/reg-pcie-phy.binsight.json',
         endianness: 'little'
       },
       {
         label: 'PCIE_PHY_LANE1',
         startOffset: '0x0140',
         hwBaseAddress: '0x40011000',
-        schema: '../schemas/05_pcie-phy.binsight.json',
+        schema: '../schemas/reg-pcie-phy.binsight.json',
         endianness: 'little'
       },
       {
         label: 'DMA_ENGINE_0',
         startOffset: '0x0200',
         hwBaseAddress: '0x40020000',
-        schema: '../schemas/06_dma-engine.binsight.json',
+        schema: '../schemas/reg-dma-engine.binsight.json',
         endianness: 'little'
       }
     ]
@@ -277,8 +278,8 @@ async function runTests() {
   console.log('   ✔ Verified 4-segment SoC Registers hydration');
 
   console.log('\n6. Testing Baseline Diff (fw_header_struct.bin vs fw_header_modified.hex)...');
-  const diffRes = scanBaselineDiffs(
-      path.join(SAMPLE_DIR, 'fw_header_struct.bin'), path.join(SAMPLE_DIR, 'fw_header_modified.hex'));
+  const diffRes =
+      scanBaselineDiffs(path.join(SAMPLE_DIR, 'fw_header_struct.bin'), path.join(SAMPLE_DIR, 'fw_header_modified.hex'));
   assert.strictEqual(diffRes.totalDiffBytes, 2);
   assert.strictEqual(diffRes.regions.length, 2);
   console.log('   ✔ Verified Intel HEX baseline diff (2 differing bytes, 2 regions)');
@@ -309,6 +310,129 @@ async function runTests() {
   assert.strictEqual(patchedChunk.bytes[0], 0xaa);
   assert.strictEqual(patchedChunk.bytes[1], 0xbb);
   console.log('   ✔ Verified zero-copy sparse patch overlay on readFileChunk');
+
+  console.log('\n10. Testing Extended Search (Wildcard, Prev, FindAll, Numeric) & Byte Stats...');
+  const {searchFilePattern, analyzeByteStats} = require('../src/binaryIo');
+  const fwPath = path.join(SAMPLE_DIR, 'fw_header_struct.bin');
+  const wildHit = searchFilePattern(fwPath, 'AA ??', 'hex', 0, overlay);
+  assert.strictEqual(wildHit.found, true);
+  assert.strictEqual(wildHit.offset, 0);
+  const allHits = searchFilePattern(fwPath, '00', 'hex', 0, null, {findAll: true});
+  assert(allHits.found && allHits.matches.length > 0, 'Should find 0x00 bytes');
+  const prevHit = searchFilePattern(fwPath, '00', 'hex', 60, null, {direction: 'prev'});
+  assert(prevHit.found && prevHit.offset <= 60, 'Backward search should find match <= startOffset');
+  const stats = analyzeByteStats(fwPath, overlay);
+  assert.strictEqual(stats.totalBytes, 64);
+  assert.strictEqual(stats.crc32.length, 8);
+  assert(stats.entropy >= 0 && stats.entropy <= 8);
+  console.log(`   ✔ Verified wildcard/reverse/findAll search & streamed byte stats (CRC32=0x${stats.crc32}, Entropy=${
+      stats.entropy})`);
+
+  console.log('\n11. Testing Modular Hex Codec & Undo/Redo State...');
+  const vm = require('vm');
+  const mockWin = {
+    Binsight: {
+      vscode: {
+        postMessage() {},
+        getState() {
+          return {};
+        },
+        setState() {}
+      },
+      report: {fileSize: 64, hexChunk: {offset: 0, bytes: Array.from({length: 64}, (_, i) => i), pageSize: 4096}},
+      getUiState() {
+        return {};
+      },
+      patchUiState() {}
+    }
+  };
+  mockWin.window = mockWin;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media/modes/hex/codec.js'), 'utf8'), mockWin);
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'media/modes/hex/state.js'), 'utf8'), mockWin);
+  const codec = mockWin.Binsight.hexCodec;
+  const hState = mockWin.Binsight.hexState;
+  assert.strictEqual(codec.parseOffsetExpression('+0x10', 0x20, 64), 0x30);
+  assert.strictEqual(codec.parseOffsetExpression('50%', 0, 100), 50);
+  assert.deepStrictEqual(Array.from(codec.encodeInspectorValue('uint16', '4660', true)), [0x34, 0x12]);
+  assert.strictEqual(codec.formatSelectionAs([0xde, 0xad], 'hex'), 'DE AD');
+  assert.strictEqual(codec.formatSelectionAs([0x48, 0x69], 'ascii'), 'Hi');
+  codec.registerExportFormat('csv', 'CSV', (b) => b.join(','));
+  assert.strictEqual(codec.formatSelectionAs([1, 2, 3], 'csv'), '1,2,3');
+  const schMap =
+      codec.buildSchemaOverlayMap({mode: 'struct-view', fields: [{name: 'MAGIC', offset: 0, size: 4}]}, 0, 0, 16);
+  assert.strictEqual(schMap.get(2).label, 'MAGIC (4B)');
+  hState.setSelectionAbs(10, 100);
+  assert.strictEqual(hState.state.selStartAbs, 10);
+  assert.strictEqual(hState.state.selLength, 54);
+  console.log('   ✔ Verified Hex Codec (Registries, Schema Overlay, Cross-Page Selection)');
+
+  console.log('\n12. Testing PieceTable (INS/OVR/DEL, Undo/Redo, Save In-Place + .bak)...');
+  const {PieceTable} = require('../src/pieceTable');
+  const tmpBin = path.join(SAMPLE_DIR, '_pt_test.bin');
+  fs.writeFileSync(tmpBin, Buffer.from([0x10, 0x20, 0x30, 0x40]));
+  try {
+    const pt = new PieceTable(4);
+    pt.insert(2, [0xaa, 0xbb]);
+    assert.strictEqual(pt.totalSize, 6);
+    let c = readFileChunk(tmpBin, 0, 16, pt);
+    assert.deepStrictEqual(c.bytes, [0x10, 0x20, 0xaa, 0xbb, 0x30, 0x40]);
+
+    pt.delete(1, 2);
+    assert.strictEqual(pt.totalSize, 4);
+    c = readFileChunk(tmpBin, 0, 16, pt);
+    assert.deepStrictEqual(c.bytes, [0x10, 0xbb, 0x30, 0x40]);
+
+    pt.overwrite(0, [0xfe, 0xed]);
+    c = readFileChunk(tmpBin, 0, 16, pt);
+    assert.deepStrictEqual(c.bytes, [0xfe, 0xed, 0x30, 0x40]);
+
+    pt.undo();
+    c = readFileChunk(tmpBin, 0, 16, pt);
+    assert.deepStrictEqual(c.bytes, [0x10, 0xbb, 0x30, 0x40]);
+
+    pt.redo();
+    pt.saveToFile(tmpBin, tmpBin, true);
+    assert(fs.existsSync(`${tmpBin}.bak`), '.bak backup must be created');
+    assert.deepStrictEqual(Array.from(fs.readFileSync(tmpBin)), [0xfe, 0xed, 0x30, 0x40]);
+    console.log('   ✔ Verified PieceTable INS/OVR/DEL, Undo/Redo & atomic Save In-Place (.bak)');
+  } finally {
+    if (fs.existsSync(tmpBin)) fs.unlinkSync(tmpBin);
+    if (fs.existsSync(`${tmpBin}.bak`)) fs.unlinkSync(`${tmpBin}.bak`);
+  }
+
+  console.log('\n13. Testing AI Automation Engine (diagnoseFile & MCP Server)...');
+  const {diagnoseFile} = require('../src/diagnose');
+  const {processRpcMessage} = require('../src/mcpServer');
+  const diagReg = await diagnoseFile(
+      path.join(SAMPLE_DIR, 'scenario1_soc_crash.bin'),
+      {baselinePath: path.join(SAMPLE_DIR, 'scenario1_soc_golden.bin'), workspaceDirs: [ROOT]});
+  assert.strictEqual(diagReg.detectedMode, 'registers');
+  assert(diagReg.baselineDiff.totalDiffBytes > 0, 'Should detect baseline diff bytes');
+  assert(diagReg.registersSummary.length >= 1, 'Should summarize flagged segments');
+
+  const initRes = await processRpcMessage({jsonrpc: '2.0', id: 1, method: 'initialize', params: {}});
+  assert.strictEqual(initRes.result.serverInfo.name, 'binsight-mcp');
+  const listRes = await processRpcMessage({jsonrpc: '2.0', id: 2, method: 'tools/list'});
+  assert(listRes.result.tools.some((t) => t.name === 'binsight_diagnose'));
+  const callRes = await processRpcMessage({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: {name: 'binsight_diagnose', arguments: {filePath: path.join(SAMPLE_DIR, 'ufs_upiu_full_trace.bin')}}
+  });
+  const parsedCall = JSON.parse(callRes.result.content[0].text);
+  assert.strictEqual(parsedCall.detectedMode, 'protocol-analyze');
+  assert(parsedCall.protocolSummary.anomalyCounts.error >= 2);
+
+  const flowDiag = await diagnoseFile(path.join(SAMPLE_DIR, 'ufs_upiu_full_trace.bin'), {includeFlow: true});
+  assert(Array.isArray(flowDiag.protocolSummary.flowTimeline), 'Should include flowTimeline when includeFlow=true');
+  assert.strictEqual(flowDiag.protocolSummary.flowTimeline.length, 17);
+
+  const {registerAiPostProcessor} = require('../src/diagnose');
+  registerAiPostProcessor((res) => ({...res, customTag: 'tested'}));
+  const customDiag = await diagnoseFile(path.join(SAMPLE_DIR, 'fw_header_struct.bin'));
+  assert.strictEqual(customDiag.customTag, 'tested');
+  console.log('   ✔ Verified diagnoseFile, flowTimeline, AI PostProcessor hook & MCP Server JSON-RPC');
 
   console.log('\n✅ All Binsight automated tests passed!');
 }

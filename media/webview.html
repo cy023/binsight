@@ -21,33 +21,47 @@
         <strong id="file-name">{{FILE_NAME}}</strong>
         <span class="hud-chip">{{FORMATTED_SIZE}}</span>
         <span class="hud-chip hidden" id="baseline-chip"></span>
+        <span class="hud-status hidden" id="pill-mode-status">Read-Only</span>
       </div>
     </div>
 
     <div class="hud-right">
-      <select id="ui-scale-select" title="Adjust UI text & layout scale (Ctrl+= / Ctrl+- / Ctrl+0)">
-        <option value="0.75">Zoom 75%</option>
-        <option value="0.85">Zoom 85%</option>
-        <option value="0.9">Zoom 90%</option>
-        <option value="1" selected>Zoom 100%</option>
-        <option value="1.1">Zoom 110%</option>
-        <option value="1.2">Zoom 120%</option>
-        <option value="1.3">Zoom 130%</option>
-        <option value="1.4">Zoom 140%</option>
-        <option value="1.5">Zoom 150%</option>
-        <option value="1.65">Zoom 165%</option>
-        <option value="1.75">Zoom 175%</option>
-      </select>
-      <button id="btn-paste-hex" class="btn" title="Paste Hex or Plain Text and parse across all 5 tabs">Paste Hex / Text</button>
-      <button id="btn-compare-baseline" class="btn" title="Compare against a Golden / Baseline .bin/.hex file">Compare</button>
       <button id="btn-clear-baseline" class="btn btn-alert hidden" title="Clear Baseline Diff">✕ Clear Diff</button>
-      <span class="hud-status hidden" id="pill-mode-status">Read-Only</span>
+      <button id="btn-shortcuts" class="btn btn-icon" title="Keyboard Shortcuts (?)">?</button>
+      <details class="cmd-more hud-overflow-menu">
+        <summary class="btn btn-icon" title="More Actions (Paste Hex, Compare, Zoom)">⋯</summary>
+        <div class="cmd-more-menu hud-menu-panel" role="menu">
+          <button id="btn-paste-hex" class="hud-menu-item btn" title="Paste Hex or Plain Text and parse across all 5 tabs">
+            <span>Paste Hex / Text...</span>
+          </button>
+          <button id="btn-compare-baseline" class="hud-menu-item btn" title="Compare against a Golden / Baseline .bin/.hex file">
+            <span>Compare Baseline...</span>
+          </button>
+          <div class="hex-ctx-sep"></div>
+          <div class="hud-zoom-row">
+            <div class="hud-zoom-hdr">
+              <span>UI Zoom</span>
+              <button id="ui-zoom-reset" type="button" class="hud-zoom-val" title="Reset Zoom to 100% (Ctrl+0)">100%</button>
+            </div>
+            <div class="hud-zoom-controls">
+              <button id="ui-zoom-minus" type="button" class="hud-zoom-step" title="Zoom Out (Ctrl+-)">−</button>
+              <input id="ui-zoom-range" type="range" min="60" max="200" step="5" value="100" title="Drag to adjust UI zoom (60%–200%)" />
+              <button id="ui-zoom-plus" type="button" class="hud-zoom-step" title="Zoom In (Ctrl+=)">+</button>
+            </div>
+          </div>
+          <div class="hex-ctx-sep"></div>
+          <button id="btn-shortcuts-menu" class="hud-menu-item btn" title="Show Keyboard Shortcuts (?)">
+            <span>Keyboard Shortcuts</span>
+            <span class="hex-ctx-key">?</span>
+          </button>
+        </div>
+      </details>
     </div>
   </header>
 
   <main class="content">
     <!-- Tab 5: Registers (Multi-Segment Register Map) -->
-    <section id="tab-registers" class="tab-panel active">
+    <section id="tab-registers" class="tab-panel">
       <div class="cmd-strip">
         <div class="cmd-group">
           <button id="btn-add-segment" class="btn btn-primary">+ Segment</button>
@@ -68,6 +82,22 @@
               </div>
             </div>
           </details>
+
+          <details class="cmd-more">
+            <summary class="btn" title="Register View Options">View ▾</summary>
+            <div class="cmd-more-menu">
+              <div class="cmd-more-row">
+                <label class="hud-toggle" title="Hide reserved (RSVD) bitfields">
+                  <input type="checkbox" id="chk-hide-reserved" checked />
+                  <span>Hide RSVD</span>
+                </label>
+                <label class="hud-toggle" title="Toggle 32-bit bit ruler">
+                  <input type="checkbox" id="chk-show-bitgrid" checked />
+                  <span>Bit Grid</span>
+                </label>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="cmd-group">
@@ -79,28 +109,22 @@
             <option value="diff-baseline">≠ Baseline Only</option>
           </select>
 
-          <label class="hud-toggle" title="Hide reserved (RSVD) bitfields">
-            <input type="checkbox" id="chk-hide-reserved" checked />
-            <span>Hide RSVD</span>
-          </label>
-
-          <label class="hud-toggle" title="Toggle 32-bit bit ruler">
-            <input type="checkbox" id="chk-show-bitgrid" checked />
-            <span>Bit Grid</span>
-          </label>
-
           <label class="hud-toggle" title="Show only pinned registers">
             <input type="checkbox" id="chk-pinned-only" />
             <span>Pinned Only</span>
           </label>
 
-          <label class="hud-toggle warn-toggle" title="Enable editing to toggle bits and save modified binary">
-            <input type="checkbox" id="chk-edit-mode" />
-            <span>Edit Mode</span>
-          </label>
+          <button id="btn-reg-edit-toggle" class="btn btn-edit-toggle" title="Toggle Read-Only / Edit mode" aria-pressed="false">Read-Only</button>
+        </div>
+      </div>
 
-          <button id="btn-reset-all" class="btn hidden">Revert</button>
-          <button id="btn-save-as-bin" class="btn btn-primary hidden">Save As...</button>
+      <!-- Edit Mode Banner (shown only when modified) -->
+      <div id="reg-edit-banner" class="edit-banner hidden">
+        <span class="edit-banner-label">MODIFIED</span>
+        <span id="reg-edit-banner-text" class="edit-banner-text">Changes are staged in working copy.</span>
+        <div class="cmd-group">
+          <button id="reg-banner-revert" class="btn hidden">Discard Changes</button>
+          <button id="reg-banner-save" class="btn btn-primary hidden">Save As...</button>
         </div>
       </div>
 
@@ -115,18 +139,13 @@
     <section id="tab-struct-view" class="tab-panel">
       <div class="cmd-strip">
         <div class="cmd-group">
-          <label>Schema:</label>
-          <select id="sl-schema-select"></select>
-          <label>Offset:</label>
-          <input id="sl-offset-input" type="text" value="0x0000" />
-          <select id="sl-endian-select">
-            <option value="little">LE</option>
-            <option value="big">BE</option>
-          </select>
+          <select id="sl-schema-select" title="Struct Schema"></select>
+          <input id="sl-offset-input" type="text" value="0x0000" placeholder="Offset (0x0000)" title="Start File Offset" />
+          <button id="sl-endian-toggle" class="btn hud-mono" data-endian="little" title="Toggle Endianness (LE / BE)">LE</button>
           <button id="sl-edit-json-btn" class="btn">Edit JSON</button>
         </div>
         <div class="cmd-group">
-          <input id="sl-search" type="text" placeholder="Filter struct members..." class="search-input" />
+          <input id="sl-search" type="text" placeholder="Filter struct members... (/)" class="search-input" />
         </div>
       </div>
       <div id="sl-container" class="term-box"></div>
@@ -136,23 +155,29 @@
     <section id="tab-record-trace" class="tab-panel">
       <div class="cmd-strip">
         <div class="cmd-group">
-          <label>Schema:</label>
-          <select id="rs-schema-select"></select>
-          <label>Offset:</label>
-          <input id="rs-offset-input" type="text" value="0x0000" />
-          <label>Type:</label>
-          <select id="rs-type-filter">
+          <select id="rs-schema-select" title="Record Trace Schema"></select>
+          <input id="rs-offset-input" type="text" value="0x0000" placeholder="Offset (0x0000)" title="Start File Offset" />
+          <select id="rs-type-filter" title="Filter Entry Type">
             <option value="all">All Types</option>
           </select>
-          <label class="hud-toggle" title="Skip unused/empty entries (e.g. 0xFF)">
-            <input type="checkbox" id="rs-hide-skipped" checked />
-            <span>Hide Empty</span>
-          </label>
           <label class="hud-toggle warn-toggle" title="Show only entries matching anomaly rules">
             <input type="checkbox" id="rs-anomalies-only" />
             <span>Anomalies</span>
           </label>
-          <button id="rs-edit-json-btn" class="btn">Edit JSON</button>
+          <details class="cmd-more">
+            <summary class="btn" title="Trace View Options & Schema">View ▾</summary>
+            <div class="cmd-more-menu">
+              <div class="cmd-more-row">
+                <label class="hud-toggle" title="Skip unused/empty entries (e.g. 0xFF)">
+                  <input type="checkbox" id="rs-hide-skipped" checked />
+                  <span>Hide Empty</span>
+                </label>
+              </div>
+              <div class="cmd-more-row">
+                <button id="rs-edit-json-btn" class="btn">Edit JSON</button>
+              </div>
+            </div>
+          </details>
         </div>
         <div class="cmd-group">
           <span id="rs-anomaly-bar" class="anomaly-bar hidden">
@@ -161,8 +186,7 @@
             <button id="rs-next-err" class="btn" title="Next Anomaly">Err ▶</button>
           </span>
           <span id="rs-geometry-badge" class="hud-chip"></span>
-          <label>Block:</label>
-          <input id="rs-block-input" type="text" placeholder="All" />
+          <input id="rs-block-input" type="text" placeholder="Block #" title="Filter by Block index (empty = All)" />
           <button id="rs-prev-page" class="btn" title="Previous Page">◀</button>
           <span id="rs-page-info" class="file-off-sub">1 / 1</span>
           <button id="rs-next-page" class="btn" title="Next Page">▶</button>
@@ -183,17 +207,15 @@
       <div class="cmd-strip">
         <div class="cmd-group">
           <select id="proto-schema-select" title="Protocol Schema"></select>
-          <label>Offset:</label>
-          <input id="proto-offset-input" type="text" value="0x0000" />
-          <select id="proto-type-filter">
+          <input id="proto-offset-input" type="text" value="0x0000" placeholder="Offset (0x0000)" title="Start File Offset" />
+          <select id="proto-type-filter" title="Filter Packet Type">
             <option value="all">All Types</option>
           </select>
           <label class="hud-toggle warn-toggle" title="Show only packets matching anomaly rules">
             <input type="checkbox" id="proto-anomalies-only" />
             <span>Anomalies</span>
           </label>
-          <label>Packet #:</label>
-          <div class="cmd-select-box">
+          <div class="cmd-stepper" title="Jump to Packet #">
             <button id="proto-prev-entry" class="btn" title="Previous Packet (↑)">◀</button>
             <input id="proto-entry-input" type="text" value="0" style="text-align:center;" title="Jump to Packet index (0..N)" />
             <button id="proto-next-entry" class="btn" title="Next Packet (↓)">▶</button>
@@ -238,61 +260,120 @@
     </section>
 
     <!-- Tab 1: Hex Editor & File Hashes -->
-    <section id="tab-hex" class="tab-panel">
+    <section id="tab-hex" class="tab-panel active">
       <div class="hex-Layout">
-        <div class="hex-main term-box">
-          <div class="hex-toolbar">
+        <div class="hex-toolbar cmd-strip">
+          <div class="hex-toolbar-left">
             <div class="cmd-group">
               <button id="btn-jump-back" class="btn hidden" title="Return to previous tab (Alt+←)">↩ Back</button>
-              <button id="btn-prev-page" class="btn" title="Previous Page">◀</button>
-              <span id="page-indicator" class="hud-mono">0x00000000</span>
-              <button id="btn-next-page" class="btn" title="Next Page">▶</button>
+              <span id="page-indicator" class="hud-mono" title="Visible byte range">0x00000000</span>
               <details class="cmd-more">
                 <summary class="btn" title="Hex layout options">View ▾</summary>
                 <div class="cmd-more-menu">
                   <div class="cmd-more-row">
                     <label>Bytes/Row:</label>
                     <input id="hex-row-width" type="number" min="1" max="128" value="16" title="Bytes per row (1–128)" />
-                    <label>Page Size:</label>
-                    <input id="hex-page-size" type="number" min="16" max="65536" step="16" value="4096" title="Bytes per page (16–65536)" />
+                    <label>Group:</label>
+                    <select id="hex-group-size" title="Byte grouping">
+                      <option value="1" selected>1 B</option>
+                      <option value="2">2 B</option>
+                      <option value="4">4 B</option>
+                      <option value="8">8 B</option>
+                    </select>
+                  </div>
+                  <div class="cmd-more-row">
+                    <label>Schema:</label>
+                    <select id="hex-schema-overlay" title="Highlight bytes using a *.binsight.json schema">
+                      <option value="">Schema: None</option>
+                    </select>
+                    <label>Base:</label>
+                    <input id="hex-schema-offset" type="text" value="0x0000" title="Schema base file offset" style="width:72px;" />
+                    <button id="btn-hex-open-schema-tab" class="btn btn-primary" title="Open selected Schema & Base offset in its decoder tab" disabled>Open in Tab ↗</button>
                   </div>
                 </div>
               </details>
             </div>
-            <div class="cmd-group">
-              <input id="jump-input" type="text" placeholder="Offset (0x100)" />
+            <div class="input-action-group">
+              <input id="jump-input" type="text" placeholder="0x100 or 0x100+64" title="Go to offset (0x100, +32, 50%) or select range (0x100..0x1FF, 0x100+64) · Ctrl+G" />
               <button id="btn-jump" class="btn">Go</button>
-              <select id="hex-find-mode" title="Search mode">
-                <option value="hex" selected>Hex</option>
-                <option value="text">Text</option>
-              </select>
-              <input id="hex-find-input" type="text" placeholder="Find..." />
-              <button id="btn-hex-find" class="btn" title="Find next occurrence">Find</button>
-              <button id="btn-copy-hex-range" class="btn" title="Copy selected byte(s) as hex (c)">Copy Hex</button>
-              <label class="hud-toggle warn-toggle" title="Enable byte editing (Hex nibbles or ASCII Text, or Ctrl+V paste)">
-                <input type="checkbox" id="hex-edit-mode" />
-                <span>Edit Mode</span>
-              </label>
-              <select id="hex-input-mode" class="hidden" title="Keyboard input mode when editing (clicking Hex or ASCII column also switches automatically)">
-                <option value="hex" selected>Hex</option>
-                <option value="text">Text</option>
-              </select>
-              <button id="hex-revert-btn" class="btn hidden">Revert</button>
-              <button id="hex-save-btn" class="btn btn-primary hidden">Save As...</button>
-              <span id="hex-diff-bar" class="anomaly-bar hidden">
-                <span id="hex-diff-badge" class="hud-chip anomaly-err"></span>
-                <button id="hex-prev-diff" class="btn" title="Previous Baseline Diff">◀ Diff</button>
-                <button id="hex-next-diff" class="btn" title="Next Baseline Diff">Diff ▶</button>
-              </span>
+            </div>
+            <div class="input-action-group">
+              <input id="hex-find-input" type="text" placeholder="Find hex or text..." title="Enter / F3: Next · Shift+Enter / Shift+F3: Prev · Auto-detects Hex or Text (&quot;...&quot;)" />
+              <button id="btn-hex-find" class="btn" title="Find Next (F3) · Shift+Click: Prev Match">Find</button>
+            </div>
+          </div>
+          <div class="hex-toolbar-right">
+            <button id="btn-hex-edit-toggle" class="btn btn-edit-toggle" title="Toggle Read-Only / Edit mode (Insert key)" aria-pressed="false">Read-Only</button>
+            <button id="hex-undo-btn" class="btn hidden" title="Undo (Ctrl+Z)">Undo</button>
+            <button id="hex-redo-btn" class="btn hidden" title="Redo (Ctrl+Y)">Redo</button>
+            <span id="hex-diff-bar" class="anomaly-bar hidden">
+              <span id="hex-diff-badge" class="hud-chip anomaly-err"></span>
+              <button id="hex-prev-diff" class="btn" title="Previous Baseline Diff">◀ Diff</button>
+              <button id="hex-next-diff" class="btn" title="Next Baseline Diff">Diff ▶</button>
+            </span>
+            <button id="btn-toggle-inspector" class="btn" title="Toggle Side Panel (i)">Inspector</button>
+          </div>
+        </div>
+
+        <div class="hex-workspace">
+          <div class="hex-main term-box">
+
+            <div id="hex-edit-banner" class="edit-banner hidden">
+              <span class="edit-banner-label">EDIT MODE</span>
+              <span id="hex-edit-banner-text" class="edit-banner-text">0 bytes modified · Type Hex nibbles or switch to Text</span>
+              <div class="cmd-group">
+                <button id="hex-banner-revert" class="btn hidden">Discard</button>
+                <button id="hex-banner-save-inplace" class="btn btn-primary hidden">Save (Ctrl+S)</button>
+                <button id="hex-banner-save" class="btn hidden">Save As...</button>
+              </div>
+            </div>
+
+            <div class="hex-grid-wrap">
+              <div class="hex-grid-scroll">
+                <div class="hex-table-header">
+                  <span class="col-offset">OFFSET</span>
+                  <span id="hex-col-header" class="col-hex"></span>
+                  <span class="col-ascii">ASCII</span>
+                </div>
+                <div id="hex-rows" class="hex-rows"></div>
+              </div>
+              <div id="hex-scrollbar" class="hex-scrollbar" title="Drag or click to scroll through file">
+                <div id="hex-scrollbar-thumb" class="hex-scrollbar-thumb"></div>
+              </div>
+            </div>
+
+            <div id="hex-status-bar" class="hex-status-bar">
+              <span id="hex-status-offset" class="hud-mono">Offset: 0x0000</span>
+              <span class="status-sep">·</span>
+              <span id="hex-status-sel" class="jump-offset-link" title="Click to select range from cursor (Ctrl+Shift+G)">Sel: 1 B</span>
+              <span class="status-sep">·</span>
+              <span id="hex-status-val" class="hud-mono">0x00 | 0 | 00000000</span>
+              <span class="status-sep">·</span>
+              <span id="hex-status-mode">Read-Only</span>
+              <span class="status-sep">·</span>
+              <span id="hex-status-size">{{FORMATTED_SIZE}}</span>
             </div>
           </div>
 
-          <div class="hex-table-header">
-            <span class="col-offset">OFFSET</span>
-            <span id="hex-col-header" class="col-hex"></span>
-            <span class="col-ascii">ASCII</span>
-          </div>
-          <div id="hex-rows" class="hex-rows"></div>
+          <aside id="hex-inspector" class="term-box hex-inspector-pane">
+            <div class="term-box-hdr hex-inspector-hdr">
+              <span>Data Inspector</span>
+              <select id="hex-inspector-endian" title="Inspector Endianness">
+                <option value="little" selected>LE</option>
+                <option value="big">BE</option>
+              </select>
+            </div>
+            <div id="hex-inspector-body" class="hex-inspector-body">
+              <p class="hint">Select a byte to inspect decoded values.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div id="hex-context-menu" class="hex-context-menu hidden" role="menu">
+          <button class="hex-ctx-item" data-hex-act="copy"><span id="hex-ctx-copy-label">Copy Hex</span><span class="hex-ctx-key">Ctrl+C</span></button>
+          <button class="hex-ctx-item" data-hex-act="paste"><span>Paste</span><span class="hex-ctx-key">Ctrl+V</span></button>
+          <div class="hex-ctx-sep"></div>
+          <button class="hex-ctx-item" data-hex-act="delete"><span>Delete</span><span class="hex-ctx-key">Del</span></button>
         </div>
 
         <details class="term-box hex-hashes-box">
@@ -324,6 +405,44 @@
       </div>
     </div>
   </div>
+
+  <div id="shortcut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcut-modal-title">
+    <div class="modal-card shortcut-modal-card">
+      <div class="modal-hdr">
+        <strong id="shortcut-modal-title">Keyboard Shortcuts</strong>
+        <button id="btn-shortcut-close" class="btn btn-icon" title="Close (Esc)">✕</button>
+      </div>
+      <div class="shortcut-grid">
+        <div class="shortcut-section">
+          <h4>Global</h4>
+          <div class="shortcut-row"><span>Switch Tabs</span><kbd>1</kbd> – <kbd>5</kbd></div>
+          <div class="shortcut-row"><span>Focus Search / Jump</span><kbd>/</kbd> or <kbd>Ctrl+F</kbd></div>
+          <div class="shortcut-row"><span>Zoom In / Out / Reset</span><kbd>Ctrl+=</kbd> <kbd>Ctrl+-</kbd> <kbd>Ctrl+0</kbd></div>
+          <div class="shortcut-row"><span>Close Modal / Blur Input</span><kbd>Esc</kbd></div>
+          <div class="shortcut-row"><span>Show This Cheatsheet</span><kbd>?</kbd></div>
+        </div>
+        <div class="shortcut-section">
+          <h4>Hex Editor</h4>
+          <div class="shortcut-row"><span>Navigate / Select Range</span><kbd>↑↓←→</kbd> / <kbd>Shift+↑↓←→</kbd></div>
+          <div class="shortcut-row"><span>Page Up / Down / Home / End</span><kbd>PgUp</kbd> <kbd>PgDn</kbd> <kbd>Home</kbd> <kbd>End</kbd></div>
+          <div class="shortcut-row"><span>Toggle Read-Only / Edit</span><kbd>Insert</kbd></div>
+          <div class="shortcut-row"><span>Switch Hex ↔ ASCII Column</span><kbd>Tab</kbd></div>
+          <div class="shortcut-row"><span>Save In-Place / Undo / Redo</span><kbd>Ctrl+S</kbd> <kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></div>
+          <div class="shortcut-row"><span>Find Next / Prev</span><kbd>F3</kbd> / <kbd>Shift+F3</kbd></div>
+          <div class="shortcut-row"><span>Go to Offset / Select Range</span><kbd>Ctrl+G</kbd> / <kbd>Ctrl+Shift+G</kbd></div>
+          <div class="shortcut-row"><span>Copy Hex or ASCII / Select All</span><kbd>c</kbd> / <kbd>Ctrl+A</kbd></div>
+          <div class="shortcut-row"><span>Toggle Side Panel / Back</span><kbd>i</kbd> / <kbd>Alt+←</kbd></div>
+        </div>
+        <div class="shortcut-section">
+          <h4>Record Trace &amp; Protocol</h4>
+          <div class="shortcut-row"><span>Prev / Next Entry or Packet</span><kbd>↑</kbd> / <kbd>↓</kbd></div>
+          <div class="shortcut-row"><span>Jump to Offset in Hex</span><span>Click <code>@0x...</code></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script nonce="{{NONCE}}">
     window.__BINSIGHT_DATA__ = {{SERIALIZED_REPORT}};

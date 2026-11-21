@@ -228,12 +228,15 @@ def main():
         ("README.md", "extension/README.md"),
         ("LICENSE", "extension/LICENSE.txt"),
     ]
+    exclude_src_files = {"cli.js", "mcpServer.js"}
     for folder in ("resources", "src", "schemas", "media"):
         base = os.path.join(ROOT_DIR, folder)
         if not os.path.isdir(base):
             continue
         for root, _, files in os.walk(base):
             for fname in sorted(files):
+                if folder == "src" and fname in exclude_src_files:
+                    continue
                 full_path = os.path.join(root, fname)
                 rel = os.path.relpath(full_path, ROOT_DIR).replace(os.sep, "/")
                 include_files.append((rel, f"extension/{rel}"))

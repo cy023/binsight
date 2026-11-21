@@ -208,6 +208,4 @@ function queryRepeatEntries(filePath, schema, options = {}) {
   }
 }
 
-module.exports = {
-  queryRepeatEntries
-};
+module.exports = {queryRepeatEntries};

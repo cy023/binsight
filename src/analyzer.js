@@ -9,6 +9,7 @@ const {
   savePatchedBinary,
   computeFileHashes,
   searchFilePattern,
+  analyzeByteStats,
   scanBaselineDiffs
 } = require('./binaryIo');
 const {queryRepeatEntries} = require('./recordTraceScanner');
@@ -41,7 +42,7 @@ async function analyzeFile(filePath, extraSearchDirs = []) {
   let activeLayoutFileName = null;
   let initialRepeatResult = null;
   let initialProtocolResult = null;
-  const activeMode = matchedLayout ? 'registers' : matchedSchema ? matchedSchema.mode : 'registers';
+  const activeMode = matchedLayout ? 'registers' : matchedSchema ? matchedSchema.mode : 'hex-editor';
 
   if (matchedLayout && matchedLayout.filePath) {
     try {
@@ -101,6 +102,7 @@ module.exports = {
   readFileChunk,
   savePatchedBinary,
   searchFilePattern,
+  analyzeByteStats,
   scanBaselineDiffs,
   queryRepeatEntries,
   scanProtocolPackets,

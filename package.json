@@ -33,7 +33,7 @@
     "commands": [
       {
         "command": "binsight.inspectFile",
-        "title": "Inspect Binary / Hex File",
+        "title": "Open with Binsight",
         "category": "Binsight"
       },
       {
@@ -124,7 +124,10 @@
     ]
   },
   "scripts": {
-    "format": "clang-format -i src/*.js media/*.js media/core/*.js media/modes/*.js media/modes/registers/*.js scripts/test-analyzer.js",
+    "test": "node scripts/test-analyzer.js && node scripts/test-webview.js",
+    "format": "clang-format -i src/*.js media/*.js media/core/*.js media/modes/*.js media/modes/hex/*.js media/modes/registers/*.js scripts/test-analyzer.js scripts/test-webview.js",
+    "mcp": "node src/mcpServer.js",
+    "cli": "node src/cli.js",
     "package": "python3 scripts/package-vsix.py",
     "install": "python3 scripts/install-vsix.py"
   }

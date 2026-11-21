@@ -5,18 +5,30 @@ const os = require('os');
 const {
   analyzeFile,
   readFileChunk,
-  savePatchedBinary,
-  searchFilePattern,
   scanBaselineDiffs,
   queryRepeatEntries,
   scanProtocolPackets,
   hydrateLayoutFromFile,
-  loadSchemaFromFile,
-  DEFAULT_HEX_PAGE_SIZE
+  loadSchemaFromFile
 } = require('./analyzer');
-const {parseTextHexToBuffer, buildPatchOverlay, getEffectiveSize, resolveBinaryPath} = require('./binaryIo');
+const {parseTextHexToBuffer, getEffectiveSize, resolveBinaryPath} = require('./binaryIo');
+const {PieceTable} = require('./pieceTable');
+const {handleHexMessage} = require('./hexHandler');
 const {BinsightSidebarProvider} = require('./sidebarProvider');
 const {getWebviewHtml} = require('./webviewHtml');
+
+let tempFileSeq = 0;
+
+function parsePastedInputToBuffer(text, mode = 'hex') {
+  return mode === 'text' ? Buffer.from(String(text || ''), 'utf8') : parseTextHexToBuffer(text || '');
+}
+
+function writeTempBinary(prefix, buf, tempPaths = null) {
+  const tempPath = path.join(os.tmpdir(), `${prefix}-${Date.now()}-${process.pid}-${++tempFileSeq}.bin`);
+  fs.writeFileSync(tempPath, buf);
+  if (tempPaths) tempPaths.add(tempPath);
+  return tempPath;
+}
 
 /**
  * @param {vscode.ExtensionContext} context
@@ -111,13 +123,12 @@ function activate(context) {
       ignoreFocusOut: true
     });
     if (!raw) return;
-    const buf = pickedMode.mode === 'text' ? Buffer.from(raw, 'utf8') : parseTextHexToBuffer(raw);
+    const buf = parsePastedInputToBuffer(raw, pickedMode.mode);
     if (buf.length === 0) {
       vscode.window.showWarningMessage('Binsight: No valid bytes found in pasted input.');
       return;
     }
-    const tempPath = path.join(os.tmpdir(), `binsight-pasted-${Date.now()}.bin`);
-    fs.writeFileSync(tempPath, buf);
+    const tempPath = writeTempBinary('binsight-pasted', buf);
     await openBinsightPanel(context, tempPath);
   });
 
@@ -172,7 +183,7 @@ async function openBinsightPanel(context, filePath) {
  */
 async function setupBinsightWebview(context, panel, filePath) {
   let baseFilePath = filePath;
-  let workingPatchOverlay = null;
+  let workingPatchOverlay = new PieceTable(fs.statSync(resolveBinaryPath(baseFilePath)).size);
   const tempPaths = new Set();
   let fileName = path.basename(baseFilePath);
   let baselineFilePath = null;
@@ -204,6 +215,17 @@ async function setupBinsightWebview(context, panel, filePath) {
     const diffSummary =
         baselineFilePath ? scanBaselineDiffs(baseFilePath, baselineFilePath, 2000, workingPatchOverlay) : null;
     panel.webview.postMessage({type: 'workingCopySynced', fileSize, diffSummary});
+  }
+
+  function sendHydratedLayout(layoutPath) {
+    const hydrated = hydrateLayoutFromFile(layoutPath, baseFilePath, baselineFilePath, workingPatchOverlay);
+    panel.webview.postMessage({
+      type: 'layoutProfileHydrated',
+      layout: hydrated.layout,
+      extraSchemas: hydrated.extraSchemas,
+      hydratedSegments: hydrated.hydratedSegments
+    });
+    return hydrated;
   }
 
   panel.webview.options = {
@@ -257,8 +279,16 @@ async function setupBinsightWebview(context, panel, filePath) {
           if (Array.isArray(msg.segments)) lastKnownSegments = msg.segments;
           const choice = await vscode.window.showQuickPick(
               [
-                {label: '$(file-binary) Compare with File...', description: 'Select a .bin / .raw / .dat / .hex file', id: 'file'},
-                {label: '$(clippy) Compare with Pasted Hex / Text...', description: 'Paste raw hex bytes or plain text as baseline', id: 'paste'}
+                {
+                  label: '$(file-binary) Compare with File...',
+                  description: 'Select a .bin / .raw / .dat / .hex file',
+                  id: 'file'
+                },
+                {
+                  label: '$(clippy) Compare with Pasted Hex / Text...',
+                  description: 'Paste raw hex bytes or plain text as baseline',
+                  id: 'paste'
+                }
               ],
               {placeHolder: 'Choose baseline source to compare against'});
           if (!choice) return;
@@ -279,14 +309,12 @@ async function setupBinsightWebview(context, panel, filePath) {
           }
         } else if (msg.type === 'loadBaselinePasted') {
           const isText = msg.mode === 'text';
-          const buf = isText ? Buffer.from(String(msg.text || ''), 'utf8') : parseTextHexToBuffer(msg.text || '');
+          const buf = parsePastedInputToBuffer(msg.text, msg.mode);
           if (buf.length === 0) {
             vscode.window.showWarningMessage('Binsight: No valid bytes found in pasted baseline.');
             return;
           }
-          const baseTemp = path.join(os.tmpdir(), `binsight-base-${Date.now()}.bin`);
-          fs.writeFileSync(baseTemp, buf);
-          tempPaths.add(baseTemp);
+          const baseTemp = writeTempBinary('binsight-base', buf, tempPaths);
           sendBaselineLoaded(baseTemp, isText ? 'Pasted Text' : 'Pasted Hex', msg.segments);
         } else if (msg.type === 'clearBaselineBin') {
           baselineFilePath = null;
@@ -308,40 +336,33 @@ async function setupBinsightWebview(context, panel, filePath) {
           const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(targetSchemaPath));
           await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
         } else if (msg.type === 'queryRepeatEntries') {
-          const result = queryRepeatEntries(
-              baseFilePath, msg.schema, {...(msg.options || {}), patchOverlay: workingPatchOverlay});
+          const result =
+              queryRepeatEntries(baseFilePath, msg.schema, {...(msg.options || {}), patchOverlay: workingPatchOverlay});
           panel.webview.postMessage({type: 'repeatEntriesResult', result});
         } else if (msg.type === 'scanProtocolPackets') {
           const result = scanProtocolPackets(
               baseFilePath, msg.schema, {...(msg.options || {}), patchOverlay: workingPatchOverlay});
           panel.webview.postMessage({type: 'protocolPacketsResult', result});
-        } else if (msg.type === 'loadHexPage') {
-          const offset = Math.max(0, Number(msg.offset) || 0);
-          const length = Number(msg.length) || DEFAULT_HEX_PAGE_SIZE;
-          const chunk = readFileChunk(baseFilePath, offset, length, workingPatchOverlay);
-          const baseChunk = baselineFilePath ? readFileChunk(baselineFilePath, offset, length) : null;
-          panel.webview.postMessage({type: 'hexPageData', chunk, baselineBytes: baseChunk ? baseChunk.bytes : null});
-        } else if (msg.type === 'findInBinary') {
-          const result = searchFilePattern(baseFilePath, msg.query, msg.mode, msg.startOffset, workingPatchOverlay);
-          panel.webview.postMessage({type: 'findInBinaryResult', result});
-        } else if (msg.type === 'applyWorkingPatches') {
-          workingPatchOverlay = buildPatchOverlay(msg.patches || []);
-          syncWorkingCopyState();
-        } else if (msg.type === 'revertWorkingCopy') {
-          workingPatchOverlay = null;
-          syncWorkingCopyState();
+        } else if (await handleHexMessage(msg, {
+                     panel,
+                     getBaseFilePath: () => baseFilePath,
+                     getFileName: () => fileName,
+                     getBaselineFilePath: () => baselineFilePath,
+                     getPieceTable: () => workingPatchOverlay,
+                     syncWorkingCopyState
+                   })) {
+          // Handled by hexHandler
         } else if (msg.type === 'loadPastedHex') {
           const isText = msg.mode === 'text';
-          const buf = isText ? Buffer.from(String(msg.text || ''), 'utf8') : parseTextHexToBuffer(msg.text || '');
+          const buf = parsePastedInputToBuffer(msg.text, msg.mode);
           if (buf.length === 0) {
             vscode.window.showWarningMessage('Binsight: No valid bytes found in pasted input.');
             return;
           }
-          const pastedPath = path.join(os.tmpdir(), `binsight-pasted-${Date.now()}.bin`);
-          fs.writeFileSync(pastedPath, buf);
-          tempPaths.add(pastedPath);
+          const pastedPath = writeTempBinary('binsight-pasted', buf, tempPaths);
           baseFilePath = pastedPath;
-          workingPatchOverlay = null;
+          baselineFilePath = null;
+          workingPatchOverlay = new PieceTable(buf.length);
           fileName = path.basename(pastedPath);
           const newReport = await analyzeFile(baseFilePath, workspaceDirs);
           newReport.fileName = isText ? 'Pasted Text Scratchpad' : 'Pasted Hex Scratchpad';
@@ -399,38 +420,12 @@ async function setupBinsightWebview(context, panel, filePath) {
             filters: {'Binsight Layout Profile (*.binsight-layout.json, *.json)': ['json'], 'All Files': ['*']}
           });
           if (picked && picked.length > 0) {
-            const layoutPath = picked[0].fsPath;
-            const hydrated = hydrateLayoutFromFile(layoutPath, baseFilePath, baselineFilePath, workingPatchOverlay);
-            panel.webview.postMessage({
-              type: 'layoutProfileHydrated',
-              layout: hydrated.layout,
-              extraSchemas: hydrated.extraSchemas,
-              hydratedSegments: hydrated.hydratedSegments
-            });
+            const hydrated = sendHydratedLayout(picked[0].fsPath);
             vscode.window.showInformationMessage(
                 `Binsight: Loaded layout "${hydrated.layout.name}" (${hydrated.hydratedSegments.length} segments)`);
           }
         } else if (msg.type === 'applyDiscoveredLayout') {
-          const hydrated = hydrateLayoutFromFile(msg.layoutFilePath, baseFilePath, baselineFilePath, workingPatchOverlay);
-          panel.webview.postMessage({
-            type: 'layoutProfileHydrated',
-            layout: hydrated.layout,
-            extraSchemas: hydrated.extraSchemas,
-            hydratedSegments: hydrated.hydratedSegments
-          });
-        } else if (msg.type === 'savePatchedBinaryAsNew') {
-          const baseDir = path.dirname(baseFilePath);
-          const defaultUri =
-              vscode.Uri.file(path.join(baseDir, `${path.parse(fileName).name}_modified.bin`));
-          const saveUri = await vscode.window.showSaveDialog({
-            defaultUri,
-            saveLabel: 'Save As New Binary (.bin)',
-            filters: {'Binary Files': ['bin', 'raw', 'dat'], 'All Files': ['*']}
-          });
-          if (saveUri) {
-            savePatchedBinary(baseFilePath, saveUri.fsPath, msg.patches || [], workingPatchOverlay);
-            vscode.window.showInformationMessage(`Binsight: Saved modified binary to ${path.basename(saveUri.fsPath)}`);
-          }
+          sendHydratedLayout(msg.layoutFilePath);
         } else if (msg.type === 'saveRegisterReport') {
           const defaultUri =
               vscode.Uri.file(path.join(path.dirname(baseFilePath), `${path.parse(fileName).name}_report.txt`));
