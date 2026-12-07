@@ -33,10 +33,11 @@ let repeatPage = 0;
 let selectedRepeatIdx = -1;
 let pendingSelectRepeatIdx = null;
 
-function populateRecordTraceControls() {
+function populateRecordTraceControls(preserveSchemaId = null, preserveFilter = null) {
   if (!rsSchemaSelect) return;
-  populateModeSchemaSelect(rsSchemaSelect, 'record-trace');
+  populateModeSchemaSelect(rsSchemaSelect, 'record-trace', preserveSchemaId);
   populateVariantFilterSelect(rsTypeFilter, rsSchemaSelect?.value, 'All Types');
+  if (preserveFilter) restoreSelectOption(rsTypeFilter, preserveFilter);
 }
 
 function requestRepeatQuery(pageNum = 0) {
@@ -373,6 +374,20 @@ B.modes.recordTrace = {
       if (B.getActiveTabId?.() === 'tab-record-trace') {
         needsWorkingRefresh = false;
         requestRepeatQuery(repeatPage);
+      }
+      return false;
+    }
+    if (msg.type === 'schemasLoaded' && Array.isArray(msg.schemas)) {
+      const prevId = rsSchemaSelect?.value || null;
+      const prevFilter = rsTypeFilter?.value || null;
+      populateRecordTraceControls(prevId, prevFilter);
+      const activeId = rsSchemaSelect?.value || null;
+      if (activeId && msg.schemas.some((s) => s.id === activeId)) {
+        needsWorkingRefresh = true;
+        if (B.getActiveTabId?.() === 'tab-record-trace') {
+          needsWorkingRefresh = false;
+          requestRepeatQuery(repeatPage);
+        }
       }
       return false;
     }

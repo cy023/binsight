@@ -2,11 +2,12 @@
 function bindCoreUi(B) {
   const {vscode, report, schemas, getSchemaById, escapeHtml, getUiState, patchUiState} = B;
 
-function populateModeSchemaSelect(selectEl, mode) {
+function populateModeSchemaSelect(selectEl, mode, preserveValue = null) {
   if (!selectEl) return;
   const filtered = schemas.filter((s) => s.mode === mode);
   const pool = filtered.length > 0 ? filtered : schemas;
-  const targetId = report.initialMode === mode && report.initialSchemaId ? report.initialSchemaId : pool[0]?.id;
+  const preserved = preserveValue && pool.some((s) => s.id === preserveValue) ? preserveValue : null;
+  const targetId = preserved || (report.initialMode === mode && report.initialSchemaId ? report.initialSchemaId : pool[0]?.id);
   selectEl.innerHTML = pool.map(
                                (s) => `<option value="${escapeHtml(s.id)}" ${s.id === targetId ? 'selected' : ''}>${
                                    escapeHtml(s.name)}</option>`)
@@ -125,54 +126,132 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
   const resetBtn = document.getElementById('ui-zoom-reset');
   const minusBtn = document.getElementById('ui-zoom-minus');
   const plusBtn = document.getElementById('ui-zoom-plus');
+  const zoomTarget = document.getElementById('main-content');
   if (!rangeEl && !resetBtn) return;
 
   let currentScale = 1;
+  let rafPending = null;
   const clampScale = (val) => {
     const num = Number(val);
     if (!Number.isFinite(num)) return 1;
-    return Math.round(Math.max(0.6, Math.min(2.0, num)) * 100) / 100;
+    return Math.round(Math.max(0.8, Math.min(1.5, num)) * 100) / 100;
   };
-  const applyScale = (val, persist = false) => {
+  const flushScaleDom = () => {
+    rafPending = null;
+    if (zoomTarget) {
+      zoomTarget.style.zoom = currentScale === 1 ? '' : String(currentScale);
+    }
+    window.Binsight?.getActiveMode?.()?.onZoomChange?.();
+  };
+  const applyScale = (val, persist = false, immediate = false) => {
     currentScale = clampScale(val);
-    document.body.style.zoom = currentScale === 1 ? '' : String(currentScale);
     const pct = Math.round(currentScale * 100);
     if (rangeEl) rangeEl.value = String(pct);
     if (resetBtn) resetBtn.textContent = `${pct}%`;
+    if (immediate) {
+      if (rafPending !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafPending);
+      flushScaleDom();
+    } else if (rafPending === null) {
+      if (typeof requestAnimationFrame === 'function') {
+        rafPending = requestAnimationFrame(flushScaleDom);
+      } else {
+        flushScaleDom();
+      }
+    }
     if (persist) patchUiState({uiScale: currentScale});
   };
 
   const saved = getUiState().uiScale;
-  applyScale(saved !== undefined ? saved : 1, false);
+  applyScale(saved !== undefined ? saved : 1, false, true);
 
-  rangeEl?.addEventListener('input', () => applyScale(Number(rangeEl.value) / 100, false));
-  rangeEl?.addEventListener('change', () => applyScale(Number(rangeEl.value) / 100, true));
-  minusBtn?.addEventListener('click', () => applyScale(currentScale - 0.05, true));
-  plusBtn?.addEventListener('click', () => applyScale(currentScale + 0.05, true));
-  resetBtn?.addEventListener('click', () => applyScale(1, true));
+  rangeEl?.addEventListener('input', () => applyScale(Number(rangeEl.value) / 100, false, false));
+  rangeEl?.addEventListener('change', () => applyScale(Number(rangeEl.value) / 100, true, true));
+  minusBtn?.addEventListener('click', () => applyScale(currentScale - 0.05, true, true));
+  plusBtn?.addEventListener('click', () => applyScale(currentScale + 0.05, true, true));
+  resetBtn?.addEventListener('click', () => applyScale(1, true, true));
 
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '0') {
       e.preventDefault();
       const next = e.key === '0' ? 1 : currentScale + (e.key === '-' ? -0.1 : 0.1);
-      applyScale(next, true);
+      applyScale(next, true, true);
     }
   });
 })();
 
 // Global Paste Hex / Text Modal wiring
+let openPasteHexModalFn = null;
+
+function estimatePastedBytes(text, mode) {
+  const raw = String(text || '');
+  if (!raw.trim()) return {count: 0, format: mode === 'text' ? 'UTF-8' : 'Hex'};
+  if (mode === 'text') {
+    const count = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(raw).length : raw.length;
+    return {count, format: 'UTF-8'};
+  }
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length > 0 && lines.every((l) => /^:[0-9a-fA-F]{10,}$/.test(l))) {
+    let baseAddr = 0;
+    let maxEnd = 0;
+    for (const line of lines) {
+      const bc = parseInt(line.slice(1, 3), 16);
+      const addr = parseInt(line.slice(3, 7), 16);
+      const rt = parseInt(line.slice(7, 9), 16);
+      if (rt === 0x00) {
+        const end = baseAddr + addr + bc;
+        if (end > maxEnd) maxEnd = end;
+      } else if (rt === 0x01) {
+        break;
+      } else if (rt === 0x02) {
+        baseAddr = parseInt(line.slice(9, 13), 16) << 4;
+      } else if (rt === 0x04) {
+        baseAddr = parseInt(line.slice(9, 13), 16) << 16;
+      }
+    }
+    return {count: maxEnd, format: 'Intel HEX'};
+  }
+  let count = 0;
+  for (const rawLine of raw.split(/\r?\n/)) {
+    let line = rawLine.replace(/(\/\/|#).*$/, '').trim();
+    if (!line) continue;
+    line = line.replace(/^(?:0x)?[0-9a-fA-F]{4,8}\s*:\s*/, '');
+    const tokens = line.match(/(?:0x[0-9a-fA-F]{1,2}|[0-9a-fA-F]+)/g);
+    if (!tokens) continue;
+    for (const tok of tokens) {
+      if (tok.toLowerCase().startsWith('0x') || tok.length <= 2) count += 1;
+      else count += Math.ceil(tok.length / 2);
+    }
+  }
+  return {count, format: 'Hex'};
+}
+
 (function initPasteHexModal() {
   const modal = document.getElementById('paste-hex-modal');
   const titleEl = document.getElementById('paste-hex-title');
   const textarea = document.getElementById('paste-hex-textarea');
   const modeSelect = document.getElementById('paste-input-mode');
   const hintEl = document.getElementById('paste-hex-hint');
+  const countEl = document.getElementById('paste-hex-count');
   const errEl = document.getElementById('paste-hex-error');
   const openBtn = document.getElementById('btn-paste-hex');
+  const hudSaveBtn = document.getElementById('btn-hud-save');
   const loadBtn = document.getElementById('btn-paste-hex-load');
   let pasteTarget = 'scratchpad'; // 'scratchpad' | 'baseline'
   const closeModal = () => modal?.classList.add('hidden');
+
+  const updateLiveCount = () => {
+    if (!countEl) return;
+    const mode = modeSelect?.value === 'text' ? 'text' : 'hex';
+    const {count, format} = estimatePastedBytes(textarea?.value || '', mode);
+    countEl.textContent = count > 0 ? `${format} · ${count.toLocaleString()} bytes ready` : '';
+  };
+
+  const syncHudSaveButton = () => {
+    if (!hudSaveBtn) return;
+    const isUnsavedScratch = report.sourceKind === 'scratchpad' && (report.fileSize || 0) > 0;
+    hudSaveBtn.classList.toggle('hidden', !isUnsavedScratch);
+  };
 
   const updateModeUi = () => {
     const isText = modeSelect?.value === 'text';
@@ -194,19 +273,23 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
                                       'e.g. 48 65 6C 6C 6F 20 57 6F 72 6C 64\nor 0x0000: DE AD BE EF 01 02 03 04';
     }
     if (errEl) errEl.textContent = '';
+    updateLiveCount();
   };
 
-  const openModalFor = (target) => {
+  const openModalFor = (target, prefillText = null) => {
     if (!modal) return;
     pasteTarget = target;
+    if (prefillText !== null && textarea) textarea.value = prefillText;
     if (errEl) errEl.textContent = '';
     updateModeUi();
     modal.classList.remove('hidden');
     textarea?.focus();
     textarea?.select();
   };
+  openPasteHexModalFn = (prefillText = null) => openModalFor('scratchpad', prefillText);
 
   modeSelect?.addEventListener('change', updateModeUi);
+  textarea?.addEventListener('input', updateLiveCount);
 
   const submitModal = () => {
     const mode = modeSelect?.value === 'text' ? 'text' : 'hex';
@@ -229,9 +312,29 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
     }
   };
   openBtn?.addEventListener('click', () => openModalFor('scratchpad'));
+  hudSaveBtn?.addEventListener('click', () => {
+    vscode.postMessage({type: 'saveBinaryInPlace', viewOffset: 0, viewLength: 4096});
+  });
+  document.getElementById('btn-compare-baseline')?.addEventListener('click', () => {
+    const segments = window.Binsight?.modes?.registers?.getSegmentDescriptors?.() || [];
+    vscode.postMessage({type: 'loadBaselineBin', segments});
+  });
+  document.getElementById('btn-clear-baseline')?.addEventListener('click', () => {
+    vscode.postMessage({type: 'clearBaselineBin'});
+  });
   window.addEventListener('message', (event) => {
-    if (event.data?.type === 'openPasteModalForBaseline') {
+    const msg = event.data;
+    if (msg?.type === 'openPasteModalForBaseline') {
       openModalFor('baseline');
+    } else if (msg?.type === 'documentPromoted') {
+      report.sourceKind = msg.sourceKind || 'binary';
+      if (msg.fileName) {
+        report.fileName = msg.fileName;
+        const nameEl = document.getElementById('file-name');
+        if (nameEl) nameEl.textContent = msg.fileName;
+      }
+      if (msg.filePath) report.filePath = msg.filePath;
+      syncHudSaveButton();
     }
   });
   document.getElementById('btn-paste-hex-close')?.addEventListener('click', closeModal);
@@ -246,6 +349,11 @@ function findNextAnomalyMatch(anomalies, curGlobalIdx, dir) {
       submitModal();
     }
   });
+
+  syncHudSaveButton();
+  if (report.autoOpenPasteModal) {
+    openModalFor('scratchpad', report.pastePrefill || '');
+  }
 })();
 
 function renderEmptyState({title, description, actions = []}) {
@@ -331,6 +439,7 @@ function initResizableTableColumns(tableEl, stateKey, onReset = null) {
     renderRuleHitsBox,
     updateAnomalyBar,
     findNextAnomalyMatch,
+    openPasteHexModal: (prefill = null) => openPasteHexModalFn?.(prefill),
     renderEmptyState
   };
 }

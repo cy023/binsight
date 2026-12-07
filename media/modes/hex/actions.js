@@ -49,7 +49,8 @@ function revertAllEdits() {
 }
 
 function saveInPlace() {
-  if (!state.isDirty) return;
+  const isScratchpad = B.report?.sourceKind === 'scratchpad' && (B.report?.fileSize || 0) > 0;
+  if (!state.isDirty && !isScratchpad) return;
   const winStart = Math.max(0, Math.floor(Math.max(0, state.viewTopOffset - 4096) / state.rowWidth) * state.rowWidth);
   vscode.postMessage({type: 'saveBinaryInPlace', viewOffset: winStart, viewLength: state.windowSize || 16384});
 }

@@ -1,0 +1,152 @@
+const fs = require('fs');
+const path = require('path');
+const {diagnoseFile} = require('./diagnose');
+const {readFileChunk} = require('../core/binaryIo');
+const {searchFilePattern, scanBaselineDiffs} = require('../core/binaryAnalysis');
+const {queryRepeatEntries} = require('../core/recordTraceScanner');
+const {scanProtocolPackets} = require('../core/protocolScanner');
+const {getBuiltinSchemas} = require('../core/registerParser');
+const {discoverWorkspaceConfigs, getUserSchemaDirs, loadSchemaFromFile} = require('../core/configDiscovery');
+
+/**
+ * Parse a decimal or 0x-prefixed hex integer safely.
+ */
+function parseIntArg(val, fallback = 0) {
+  if (val === undefined || val === null || val === '') return fallback;
+  if (typeof val === 'number') return Number.isFinite(val) ? Math.trunc(val) : fallback;
+  const s = String(val).trim();
+  const parsed = /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+/**
+ * Resolve a schema by ID, filename, or direct *.binsight.json file path.
+ * Searches: direct path > workspace/file dirs > user global schema dirs > built-in schemas.
+ */
+function resolveSchema(schemaId, filePath = null, workspaceDir = null) {
+  if (!schemaId) throw new Error('schemaId is required');
+
+  const rawId = String(schemaId);
+  if (rawId.endsWith('.json') && fs.existsSync(rawId)) {
+    return loadSchemaFromFile(rawId);
+  }
+
+  const dirs = [];
+  if (workspaceDir) dirs.push(path.resolve(workspaceDir));
+  if (filePath) {
+    const abs = path.resolve(filePath);
+    dirs.push(path.dirname(abs), path.dirname(path.dirname(abs)));
+  }
+
+  const {discoveredSchemas} = discoverWorkspaceConfigs(dirs);
+  const all = [...discoveredSchemas, ...getBuiltinSchemas()];
+  const found =
+      all.find((s) => s.id === rawId) || all.find((s) => s.filePath && path.basename(s.filePath) === rawId);
+  if (!found) {
+    throw new Error(`Schema not found: ${rawId}`);
+  }
+  return found;
+}
+
+async function diagnose(args = {}) {
+  if (!args.filePath) throw new Error('filePath is required');
+  const absFile = path.resolve(args.filePath);
+  const dirs = Array.isArray(args.workspaceDirs) && args.workspaceDirs.length > 0 ?
+      args.workspaceDirs :
+      [process.cwd(), path.dirname(absFile)];
+  return await diagnoseFile(absFile, {
+    baselinePath: args.baselinePath || null,
+    maxAnomalies: args.maxAnomalies !== undefined ? parseIntArg(args.maxAnomalies, 25) : 25,
+    includeFlow: Boolean(args.includeFlow),
+    allowPlugins: Boolean(args.allowPlugins),
+    workspaceDirs: dirs
+  });
+}
+
+function readHex(args = {}) {
+  if (!args.filePath) throw new Error('filePath is required');
+  const offset = Math.max(0, parseIntArg(args.offset, 0));
+  const len = Math.max(1, Math.min(parseIntArg(args.length, 256), 4096));
+  const chunk = readFileChunk(args.filePath, offset, len);
+  return {
+    offset: '0x' + chunk.offset.toString(16).toUpperCase().padStart(8, '0'),
+    length: chunk.length,
+    totalSize: chunk.totalSize,
+    hex: chunk.bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' '),
+    ascii: chunk.bytes.map((b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join('')
+  };
+}
+
+function search(args = {}) {
+  if (!args.filePath) throw new Error('filePath is required');
+  if (args.query === undefined || args.query === null || args.query === '') {
+    throw new Error('query is required');
+  }
+  const startOffset = Math.max(0, parseIntArg(args.startOffset, 0));
+  const options = {findAll: Boolean(args.findAll)};
+  if (args.direction === 'prev' || args.direction === 'next') {
+    options.direction = args.direction;
+  }
+  return searchFilePattern(args.filePath, String(args.query), args.mode || 'hex', startOffset, null, options);
+}
+
+function queryTrace(args = {}) {
+  if (!args.filePath) throw new Error('filePath is required');
+  const schema = resolveSchema(args.schemaId, args.filePath, args.workspaceDir || null);
+  const opts = {
+    page: Math.max(0, parseIntArg(args.page, 0)),
+    pageSize: Math.max(1, Math.min(parseIntArg(args.pageSize, 50), 200)),
+    anomaliesOnly: Boolean(args.anomaliesOnly),
+    typeFilter: args.typeFilter || 'all',
+    hideSkipped: Boolean(args.hideSkipped)
+  };
+  if (args.blockIndex !== undefined && args.blockIndex !== null && args.blockIndex !== '') {
+    opts.blockIndex = parseIntArg(args.blockIndex, 0);
+  }
+  return queryRepeatEntries(args.filePath, schema, opts);
+}
+
+function scanProtocol(args = {}) {
+  if (!args.filePath) throw new Error('filePath is required');
+  const schema = resolveSchema(args.schemaId, args.filePath, args.workspaceDir || null);
+  return scanProtocolPackets(args.filePath, schema, {
+    anomaliesOnly: Boolean(args.anomaliesOnly),
+    typeFilter: args.typeFilter || 'all',
+    limit: Math.max(1, Math.min(parseIntArg(args.limit, 50), 200))
+  });
+}
+
+function diffBaseline(args = {}) {
+  if (!args.targetPath || !args.baselinePath) {
+    throw new Error('targetPath and baselinePath are required');
+  }
+  const maxRegions = Math.max(1, Math.min(parseIntArg(args.maxRegions, 200), 2000));
+  return scanBaselineDiffs(args.targetPath, args.baselinePath, maxRegions);
+}
+
+function listSchemas(args = {}) {
+  const dirs = args.workspaceDir ? [path.resolve(args.workspaceDir)] : [];
+  const {discoveredSchemas} = discoverWorkspaceConfigs(dirs);
+  const builtins = getBuiltinSchemas().map((s) => ({...s, source: 'builtin'}));
+  return [...discoveredSchemas, ...builtins].map((s) => ({
+    id: s.id,
+    name: s.name,
+    mode: s.mode,
+    source: s.source || 'builtin',
+    ...(s.filePath ? {filePath: s.filePath} : {}),
+    description: s.description || ''
+  }));
+}
+
+module.exports = {
+  parseIntArg,
+  resolveSchema,
+  getUserSchemaDirs,
+  diagnose,
+  readHex,
+  search,
+  queryTrace,
+  scanProtocol,
+  diffBaseline,
+  listSchemas
+};

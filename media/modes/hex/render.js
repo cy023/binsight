@@ -161,6 +161,7 @@ function updateHexEditControls() {
   bannerSave?.classList.toggle('hidden', !hasEdits);
 
   setTabDirty?.('tab-hex', hasEdits);
+  B.syncModeStatusPill?.();
   updateHexStatusBar();
 }
 

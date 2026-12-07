@@ -19,6 +19,7 @@ const {
   state,
   makeSegment,
   writeWordBigInt,
+  getModifiedSegmentCount,
   parseUserBigIntWithWidth,
   updateTopStatusBar,
   populateLayoutSelect,
@@ -96,18 +97,6 @@ function bindToolbarEvents() {
     requestSegmentSlice(newSeg);
     updateTopStatusBar();
     renderAllSegments();
-  });
-
-  document.getElementById('btn-compare-baseline').addEventListener('click', () => {
-    const reqSegs = state.segments.map((s) => {
-      const sch = getSchemaById(s.schemaId);
-      return {id: s.id, startOffset: s.startOffset, byteSpan: sch ? sch.byteSpan : 64};
-    });
-    vscode.postMessage({type: 'loadBaselineBin', segments: reqSegs});
-  });
-
-  document.getElementById('btn-clear-baseline').addEventListener('click', () => {
-    vscode.postMessage({type: 'clearBaselineBin'});
   });
 
   layoutSelect.addEventListener('change', () => {
@@ -370,6 +359,28 @@ B.modes.registers = {
       state.segments.forEach((seg) => requestSegmentSlice(seg));
     }
   },
+  getSegmentDescriptors() {
+    return state.segments.map((s) => {
+      const sch = getSchemaById(s.schemaId);
+      return {id: s.id, startOffset: s.startOffset, byteSpan: sch ? sch.byteSpan : 64};
+    });
+  },
+  getStatusPill() {
+    const modCount = getModifiedSegmentCount();
+    if (!state.editMode && modCount === 0) return {visible: false};
+    return {
+      visible: true,
+      text: state.editMode ? (modCount > 0 ? `Edit (${modCount} mod)` : 'Edit') : `${modCount} modified`,
+      dirty: true
+    };
+  },
+  onSave() {
+    if (getModifiedSegmentCount() === 0) return false;
+    const patches =
+        state.segments.map((seg) => ({label: seg.label, startOffset: seg.startOffset, bytes: seg.workingBytes}));
+    vscode.postMessage({type: 'savePatchedBinaryAsNew', patches});
+    return true;
+  },
   handleMessage(msg) {
     if (msg.type === 'workingCopySynced') {
       needsWorkingRefresh = true;
@@ -379,7 +390,7 @@ B.modes.registers = {
       }
       return false;
     }
-    if (msg.type === 'segmentSliceData' && msg.segmentId !== '__struct_view__') {
+    if (msg.type === 'segmentSliceData') {
       const seg = state.segments.find((s) => s.id === msg.segmentId);
       if (seg) {
         seg.originalBytes = (msg.bytes || []).slice();
@@ -398,7 +409,7 @@ B.modes.registers = {
       }
       updateTopStatusBar();
       renderAllSegments();
-      return true;
+      return false;
     }
     if (msg.type === 'baselineCleared') {
       state.baselineFileName = null;
@@ -409,16 +420,9 @@ B.modes.registers = {
       }
       updateTopStatusBar();
       renderAllSegments();
-      return true;
+      return false;
     }
     if (msg.type === 'schemasLoaded' && Array.isArray(msg.schemas)) {
-      for (const newSch of msg.schemas) {
-        const idx = schemas.findIndex((s) => s.id === newSch.id);
-        if (idx >= 0)
-          schemas[idx] = newSch;
-        else
-          schemas.unshift(newSch);
-      }
       if (msg.targetSegmentId) {
         const seg = state.segments.find((s) => s.id === msg.targetSegmentId);
         if (seg && msg.schemas[0]) {
@@ -434,22 +438,15 @@ B.modes.registers = {
         }
       }
       renderAllSegments();
-      return true;
+      return false;
     }
     if (msg.type === 'layoutProfileHydrated' && Array.isArray(msg.hydratedSegments)) {
-      for (const newSch of msg.extraSchemas || []) {
-        const idx = schemas.findIndex((s) => s.id === newSch.id);
-        if (idx >= 0)
-          schemas[idx] = newSch;
-        else
-          schemas.unshift(newSch);
-      }
       state.segments = msg.hydratedSegments.map((hs) => makeSegment(hs));
       updateTopStatusBar();
       renderAllSegments();
       return true;
     }
-  return false;
+    return false;
   },
   openWithSchema(schemaId, baseOffset) {
     hasRendered = true;
