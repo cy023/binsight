@@ -1,0 +1,1222 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-07T17:21:47.741Z",
+  "specification": {
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+    "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
+    "bytes": 13289
+  },
+  "artifact": {
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+    "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
+    "bytes": 979634
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/snap/code/283/usr/share/code/code",
+        "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/home/cy023/dev/work/core/binsight",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
+          "bytes": 13289
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 670,
+      "command": [
+        "/snap/code/283/usr/share/code/code",
+        "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/home/cy023/dev/work/core/binsight",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "4c9de5cb-ebe2-4650-864b-c36c47b44e26",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "output": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "specification": {
+          "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
+          "bytes": 13289
+        },
+        "artifact": {
+          "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
+          "bytes": 979634
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "evidence": {
+          "verified": true,
+          "repository": "https://github.com/cy023/binsight",
+          "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720",
+          "references": 25
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 146,
+      "command": [
+        "/snap/code/283/usr/share/code/code",
+        "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
+        "check",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "artifact": {
+          "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
+          "bytes": 979634
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 6,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 7.7,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 7.5,
+            "maxBends": 3,
+            "routesOverSuggestedBends": 2,
+            "maxStretch": 1.123,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 18,
+            "minInteriorSegmentPx": 89,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [
+              {
+                "left": {
+                  "id": "webview-to-codec",
+                  "from": "webview_ui",
+                  "to": "codec_engine",
+                  "label": "直接載入同構解碼",
+                  "collectionIndex": 3,
+                  "artifactIndex": 4
+                },
+                "right": {
+                  "id": "hex-to-files",
+                  "from": "hex_handler",
+                  "to": "bin_files",
+                  "label": "覆寫 .bak / 另存 .bin/.hex",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  986,
+                  226
+                ]
+              },
+              {
+                "left": {
+                  "id": "ext-to-scanners",
+                  "from": "ext_host",
+                  "to": "async_scanners",
+                  "label": "非同步掃描 + Abort",
+                  "collectionIndex": 6,
+                  "artifactIndex": 7
+                },
+                "right": {
+                  "id": "hex-to-io",
+                  "from": "hex_handler",
+                  "to": "binary_io",
+                  "label": "Overlay 讀取與匯出",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "point": [
+                  679.3,
+                  234.02381393706793
+                ]
+              },
+              {
+                "left": {
+                  "id": "climcp-to-codec",
+                  "from": "cli_mcp",
+                  "to": "codec_engine",
+                  "label": "欄位與位元解碼",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "right": {
+                  "id": "climcp-to-scanners",
+                  "from": "cli_mcp",
+                  "to": "async_scanners",
+                  "label": "Trace / Protocol 掃描",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "point": [
+                  934,
+                  660
+                ],
+                "sharedNode": "cli_mcp"
+              },
+              {
+                "left": {
+                  "id": "climcp-to-codec",
+                  "from": "cli_mcp",
+                  "to": "codec_engine",
+                  "label": "欄位與位元解碼",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "right": {
+                  "id": "io-to-files",
+                  "from": "binary_io",
+                  "to": "bin_files",
+                  "label": "隨需 4KB 讀取",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "point": [
+                  1026,
+                  660
+                ]
+              },
+              {
+                "left": {
+                  "id": "climcp-to-scanners",
+                  "from": "cli_mcp",
+                  "to": "async_scanners",
+                  "label": "Trace / Protocol 掃描",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "right": {
+                  "id": "io-to-files",
+                  "from": "binary_io",
+                  "to": "bin_files",
+                  "label": "隨需 4KB 讀取",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "point": [
+                  934,
+                  570
+                ]
+              },
+              {
+                "left": {
+                  "id": "hex-to-io",
+                  "from": "hex_handler",
+                  "to": "binary_io",
+                  "label": "Overlay 讀取與匯出",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "right": {
+                  "id": "analyzer-to-scanners",
+                  "from": "analyzer",
+                  "to": "async_scanners",
+                  "label": "首頁預掃描",
+                  "collectionIndex": 14,
+                  "artifactIndex": 15
+                },
+                "point": [
+                  676,
+                  393
+                ]
+              }
+            ],
+            "detours": [
+              {
+                "relationship": {
+                  "id": "ext-to-scanners",
+                  "from": "ext_host",
+                  "to": "async_scanners",
+                  "label": "非同步掃描 + Abort",
+                  "collectionIndex": 6,
+                  "artifactIndex": 7
+                },
+                "bends": 3,
+                "stretch": 1
+              },
+              {
+                "relationship": {
+                  "id": "hex-to-io",
+                  "from": "hex_handler",
+                  "to": "binary_io",
+                  "label": "Overlay 讀取與匯出",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "bends": 3,
+                "stretch": 1.123,
+                "directCorridorBlockers": [
+                  {
+                    "id": "async_scanners",
+                    "label": "非同步大檔掃描與規則",
+                    "box": [
+                      700,
+                      364,
+                      210,
+                      72
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 34,
+            "emptyTopRatio": 0.04,
+            "occupiedTop": 34,
+            "viewBoxTop": 0,
+            "canvasHeight": 844,
+            "typicalNodeHeight": 60,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "recognized-declared-wide",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 1184.3023255813953,
+            "actualBudgetPx": 1184.3023255813953,
+            "actualReaderWidth": 1214.3023255813953,
+            "desiredReaderWidth": 1214.3023255813953,
+            "viewportCap": 1376,
+            "limit": "source-size",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": true,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "edge",
+              "id": "climcp-to-scanners",
+              "from": "cli_mcp",
+              "to": "async_scanners"
+            },
+            "minimumSourceTextPx": 8.6,
+            "minimumProjectedTextPx": 7.5,
+            "semanticTextCount": 46
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "4c9de5cb-ebe2-4650-864b-c36c47b44e26"
+      }
+    },
+    "browser-check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1802,
+      "command": [
+        "/snap/code/283/usr/share/code/code",
+        "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
+        "browser-check",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "--json",
+        "--require-provenance",
+        "--out-dir",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "pass",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "4c9de5cb-ebe2-4650-864b-c36c47b44e26",
+        "artifact": {
+          "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+          "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
+          "bytes": 979634
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "available",
+          "executable": "/usr/bin/google-chrome"
+        },
+        "diagnostics": [],
+        "containment": {
+          "status": "pass",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1230,
+              "diagramWidth": 1200,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 52,
+                "diagramChromePx": 78,
+                "svgPx": 746,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 7.59941089837997,
+              "minimumProjectedNonEdgeTextPx": 7.952871870397644,
+              "minimumProjectedEdgeTextPx": 7.59941089837997,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1000,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1285,
+              "diagramWidth": 1255,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 780,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 7.947717231222386,
+              "minimumProjectedNonEdgeTextPx": 8.31737849779087,
+              "minimumProjectedEdgeTextPx": 7.947717231222386,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1080,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1414,
+              "diagramWidth": 1384,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 860,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 9,
+              "minimumProjectedEdgeTextPx": 8.6,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1320,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1791,
+              "diagramWidth": 1741,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 68,
+                "diagramChromePx": 94,
+                "svgPx": 1082,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 9,
+              "minimumProjectedEdgeTextPx": 8.6,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "themeStates": {
+          "status": "pass",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1440,
+              "height": 900,
+              "requestedTheme": "dark",
+              "resolvedTheme": "dark",
+              "ok": true
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "requestedTheme": "dark",
+              "resolvedTheme": "dark",
+              "ok": true
+            }
+          ]
+        },
+        "readability": {
+          "status": "pass",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1230,
+              "diagramWidth": 1200,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 52,
+                "diagramChromePx": 78,
+                "svgPx": 746,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 7.59941089837997,
+              "minimumProjectedNonEdgeTextPx": 7.952871870397644,
+              "minimumProjectedEdgeTextPx": 7.59941089837997,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1000,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1285,
+              "diagramWidth": 1255,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 780,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 7.947717231222386,
+              "minimumProjectedNonEdgeTextPx": 8.31737849779087,
+              "minimumProjectedEdgeTextPx": 7.947717231222386,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1080,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1414,
+              "diagramWidth": 1384,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 860,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 9,
+              "minimumProjectedEdgeTextPx": 8.6,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1320,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1791,
+              "diagramWidth": 1741,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 68,
+                "diagramChromePx": 94,
+                "svgPx": 1082,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 9,
+              "minimumProjectedEdgeTextPx": 8.6,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "viewerChrome": {
+          "status": "pass",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1230,
+              "diagramWidth": 1200,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 52,
+                "diagramChromePx": 78,
+                "svgPx": 746,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 7.59941089837997,
+              "minimumProjectedNonEdgeTextPx": 7.952871870397644,
+              "minimumProjectedEdgeTextPx": 7.59941089837997,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1000,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1285,
+              "diagramWidth": 1255,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 780,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 7.947717231222386,
+              "minimumProjectedNonEdgeTextPx": 8.31737849779087,
+              "minimumProjectedEdgeTextPx": 7.947717231222386,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1080,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1414,
+              "diagramWidth": 1384,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 860,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 9,
+              "minimumProjectedEdgeTextPx": 8.6,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1320,
+              "overflowX": false,
+              "overflowY": false,
+              "verticalScrollAccepted": false,
+              "overflowDisposition": "contained",
+              "readerLayout": "adaptive",
+              "readerOverflow": null,
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1791,
+              "diagramWidth": 1741,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 68,
+                "diagramChromePx": 94,
+                "svgPx": 1082,
+                "cardsPx": 0,
+                "viewBoxHeight": 844
+              },
+              "viewBoxWidth": 1358,
+              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNonEdgeTextPx": 9,
+              "minimumProjectedEdgeTextPx": 8.6,
+              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "climcp-to-scanners",
+                "from": "cli_mcp",
+                "to": "async_scanners"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "directory": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2",
+          "receipt": "binsight-overview.browser-check.json",
+          "files": []
+        }
+      }
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "diagnostics": [],
+  "evidence": {
+    "receipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize.json",
+    "summaryReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize-summary.json",
+    "browserCheckReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720",
+    "count": 25
+  },
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/snap/code/283/usr/share/code/code",
+        "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
+        "start",
+        "/home/cy023/dev/work/core/binsight",
+        "--ir",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
+  },
+  "finishedAt": "2026-12-07T17:21:50.550Z",
+  "durationMs": 2809,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.4",
+    "availableVersion": "3.3.4",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-06T09:02:14.861Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

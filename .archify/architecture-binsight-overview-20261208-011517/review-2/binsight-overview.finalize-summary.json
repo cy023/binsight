@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+    "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
+    "bytes": 13289
+  },
+  "artifact": {
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+    "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
+    "bytes": 979634
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize.json",
+    "summaryReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize-summary.json",
+    "browserCheckReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720",
+    "count": 25
+  },
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/snap/code/283/usr/share/code/code",
+        "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
+        "start",
+        "/home/cy023/dev/work/core/binsight",
+        "--ir",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.4",
+    "availableVersion": "3.3.4",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-06T09:02:14.861Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2809,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 6,
+      "routesOverSuggestedBends": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "webview-to-codec",
+            "from": "webview_ui",
+            "to": "codec_engine",
+            "label": "直接載入同構解碼",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "hex-to-files",
+            "from": "hex_handler",
+            "to": "bin_files",
+            "label": "覆寫 .bak / 另存 .bin/.hex",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            986,
+            226
+          ]
+        },
+        {
+          "left": {
+            "id": "ext-to-scanners",
+            "from": "ext_host",
+            "to": "async_scanners",
+            "label": "非同步掃描 + Abort",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "hex-to-io",
+            "from": "hex_handler",
+            "to": "binary_io",
+            "label": "Overlay 讀取與匯出",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "point": [
+            679.3,
+            234.02381393706793
+          ]
+        },
+        {
+          "left": {
+            "id": "climcp-to-codec",
+            "from": "cli_mcp",
+            "to": "codec_engine",
+            "label": "欄位與位元解碼",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "right": {
+            "id": "climcp-to-scanners",
+            "from": "cli_mcp",
+            "to": "async_scanners",
+            "label": "Trace / Protocol 掃描",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            934,
+            660
+          ],
+          "sharedNode": "cli_mcp"
+        },
+        {
+          "left": {
+            "id": "climcp-to-codec",
+            "from": "cli_mcp",
+            "to": "codec_engine",
+            "label": "欄位與位元解碼",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "right": {
+            "id": "io-to-files",
+            "from": "binary_io",
+            "to": "bin_files",
+            "label": "隨需 4KB 讀取",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "point": [
+            1026,
+            660
+          ]
+        },
+        {
+          "left": {
+            "id": "climcp-to-scanners",
+            "from": "cli_mcp",
+            "to": "async_scanners",
+            "label": "Trace / Protocol 掃描",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "right": {
+            "id": "io-to-files",
+            "from": "binary_io",
+            "to": "bin_files",
+            "label": "隨需 4KB 讀取",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "point": [
+            934,
+            570
+          ]
+        },
+        {
+          "left": {
+            "id": "hex-to-io",
+            "from": "hex_handler",
+            "to": "binary_io",
+            "label": "Overlay 讀取與匯出",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "right": {
+            "id": "analyzer-to-scanners",
+            "from": "analyzer",
+            "to": "async_scanners",
+            "label": "首頁預掃描",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "point": [
+            676,
+            393
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "ext-to-scanners",
+            "from": "ext_host",
+            "to": "async_scanners",
+            "label": "非同步掃描 + Abort",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "bends": 3,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "hex-to-io",
+            "from": "hex_handler",
+            "to": "binary_io",
+            "label": "Overlay 讀取與匯出",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "bends": 3,
+          "stretch": 1.123,
+          "directCorridorBlockers": [
+            {
+              "id": "async_scanners",
+              "label": "非同步大檔掃描與規則",
+              "box": [
+                700,
+                364,
+                210,
+                72
+              ]
+            }
+          ]
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "webview_ui → codec_engine crosses hex_handler → bin_files: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "ext_host → async_scanners crosses hex_handler → binary_io: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "cli_mcp → codec_engine and cli_mcp → async_scanners cross next to cli_mcp: move node codec_engine or async_scanners so the two reach cli_mcp from different sides (for example one level with it, one directly above or below it).",
+      "cli_mcp → codec_engine crosses binary_io → bin_files: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "cli_mcp → async_scanners crosses binary_io → bin_files: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "hex_handler → binary_io crosses analyzer → async_scanners: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "ext_host → async_scanners needs 3 bends: move node ext_host or async_scanners so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

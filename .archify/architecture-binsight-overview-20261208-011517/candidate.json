@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Binsight 系統架構總覽（三層隔離與雙產物邊界）",
+    "locale": "zh-TW",
+    "output": ".archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/cy023/binsight.git",
+      "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720"
+    },
+    "views": [
+      {
+        "id": "vscode-flow",
+        "label": "VS Code 五模式與 IPC",
+        "focus": ["dev", "webview_ui", "ext_host", "hex_handler", "codec_engine", "analyzer", "binary_io", "bin_files"],
+        "note": "Custom Editor 開檔、Paste Scratchpad、集中廣播熱重載與 PieceTable 唯讀保護修補路徑"
+      },
+      {
+        "id": "core-engine",
+        "label": "共用核心與 Worker 掃描",
+        "focus": ["analyzer", "codec_engine", "async_scanners", "binary_io", "schemas_fs", "bin_files"],
+        "note": "三層 Schema 探索、同構 codec.js 解碼與 >= 4MB worker_threads 非同步掃描"
+      },
+      {
+        "id": "cli-mcp",
+        "label": "獨立 CLI 與 MCP 工具",
+        "focus": ["ai_cli", "cli_mcp", "analyzer", "codec_engine", "async_scanners", "binary_io", "schemas_fs"],
+        "note": "不依賴 VS Code 的單一指令 binsight（7 項子命令 + binsight mcp）與預設封鎖的 AI Plugin"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "dev",
+      "type": "external",
+      "label": "開發者 (VS Code)",
+      "sublabel": "開檔 / 貼上 / 編輯",
+      "pos": [40, 40],
+      "size": [172, 60],
+      "explanation": "透過 VS Code Explorer、Binsight 側邊欄、狀態列快速選單或 Paste Scratchpad 開啟 .bin/.raw/.dat/.hex，並可存檔 *.binsight.json 觸發 5 模式即時熱重載。",
+      "sources": [
+        { "path": "package.json", "line": 40, "end_line": 122, "label": "VS Code 指令與 Custom Editor" }
+      ]
+    },
+    {
+      "id": "webview_ui",
+      "type": "frontend",
+      "label": "5 模式 Webview UI",
+      "sublabel": "Hex / Struct / Trace / Proto / Reg",
+      "tag": "零框架 + 獨立樣式",
+      "pos": [350, 34],
+      "size": [224, 72],
+      "explanation": "執行於 VS Code Webview 的純 HTML/CSS/IIFE 前端（window.Binsight），由 core.js 與 main.js 統一廣播 schemasLoaded/baseline/workingCopySynced，各模式透過標準 Hook 高度隔離並載入同構 codec.js。",
+      "sources": [
+        { "path": "media/main.js", "line": 1, "end_line": 36, "label": "無短路廣播與模式派發" },
+        { "path": "media/core.js", "line": 1, "end_line": 70, "label": "全域 Schema 與 HUD 狀態" },
+        { "path": "src/vscode/webviewHtml.js", "line": 18, "end_line": 45, "label": "6 模組 CSS 與腳本注入" }
+      ]
+    },
+    {
+      "id": "ext_host",
+      "type": "backend",
+      "label": "Extension & Session 控制器",
+      "sublabel": "CustomEditor / Sidebar / IPC",
+      "tag": "Hot-Reload",
+      "pos": [350, 190],
+      "size": [224, 72],
+      "explanation": "整合 CustomReadonlyEditorProvider、動態狀態列、工作區＋使用者全域側邊欄、readStructSlice/readSegmentSlice 專屬通道、*.binsight.json 熱重載與 AbortSignal 取消控制。",
+      "sources": [
+        { "path": "src/vscode/extension.js", "line": 1, "end_line": 120, "label": "擴充啟動與指令註冊" },
+        { "path": "src/vscode/webviewSession.js", "line": 44, "end_line": 195, "label": "Webview Session 與 IPC 路由" }
+      ]
+    },
+    {
+      "id": "hex_handler",
+      "type": "backend",
+      "label": "Hex IPC 與 PieceTable",
+      "sublabel": "O(pieces) 修補 / 200 步 Undo",
+      "pos": [700, 196],
+      "size": [210, 60],
+      "explanation": "專責 Hex 覆寫、插入、刪除、200 步 Undo/Redo 與原子 .bak 存檔；Scratchpad 與 .hex 來源存檔會自動導向 Save As（支援輸出 .bin 與 Intel HEX）。",
+      "sources": [
+        { "path": "src/vscode/hexHandler.js", "line": 1, "end_line": 120, "label": "Hex IPC 與安全另存導向" },
+        { "path": "src/core/pieceTable.js", "line": 1, "end_line": 90, "label": "PieceTable 資料結構" }
+      ]
+    },
+    {
+      "id": "ai_cli",
+      "type": "external",
+      "label": "終端機 / AI Agent",
+      "sublabel": "binsight / binsight mcp",
+      "pos": [40, 690],
+      "size": [172, 60],
+      "explanation": "直接於終端機執行 binsight 7 項子命令，或由支援 MCP 的 AI Client 經 stdio JSON-RPC 呼叫對應工具。",
+      "sources": [
+        { "path": "package.json", "line": 36, "end_line": 38, "label": "binsight 單一指令入口" }
+      ]
+    },
+    {
+      "id": "cli_mcp",
+      "type": "backend",
+      "label": "獨立 CLI / MCP 與診斷",
+      "sublabel": "cli / actions / mcpServer / diagnose",
+      "tag": "零 vscode 相依",
+      "pos": [350, 684],
+      "size": [224, 72],
+      "explanation": "統一由 actions.js 封裝 7 項操作供 cli.js 與 mcpServer.js 共用；diagnose.js 提供 Token 精簡診斷，工作區 AI Plugin 預設封鎖，需顯式 --allow-plugins 才載入。",
+      "sources": [
+        { "path": "src/cli/actions.js", "line": 1, "end_line": 80, "label": "7 操作統一介面" },
+        { "path": "src/cli/cli.js", "line": 1, "end_line": 80, "label": "單一入口 CLI 與 mcp 分派" },
+        { "path": "src/cli/diagnose.js", "line": 30, "end_line": 65, "label": "Opt-in AI Plugin 安全閥" }
+      ]
+    },
+    {
+      "id": "codec_engine",
+      "type": "backend",
+      "label": "同構編解碼引擎 (codec.js)",
+      "sublabel": "Float / Q-Format / Formula / ASCII",
+      "tag": "Node + Webview 共用",
+      "pos": [1010, 364],
+      "size": [216, 72],
+      "explanation": "同時匯出 CommonJS 與 window.BinsightMath，內建 CSP 安全遞迴下降公式直譯器，確保 Webview、CLI 與 MCP 對所有欄位與位元域解碼完全一致。",
+      "sources": [
+        { "path": "src/core/codec.js", "line": 198, "end_line": 292, "label": "同構解碼與雙環境匯出" }
+      ]
+    },
+    {
+      "id": "analyzer",
+      "type": "backend",
+      "label": "分析編排與 Schema 引擎",
+      "sublabel": "三層探索 / 嚴格 4 模式解析",
+      "pos": [350, 370],
+      "size": [224, 60],
+      "explanation": "執行初始分析並依「Workspace > User Global (BINSIGHT_SCHEMA_PATH / ~/.config/binsight/schemas) > Built-in」優先序載入嚴格 4 模式 Schema 與 Layout。",
+      "sources": [
+        { "path": "src/core/analyzer.js", "line": 32, "end_line": 101, "label": "analyzeFile 編排流程" },
+        { "path": "src/core/configDiscovery.js", "line": 60, "end_line": 134, "label": "三層 Schema 探索優先序" },
+        { "path": "src/core/registerParser.js", "line": 129, "end_line": 167, "label": "嚴格 4 模式解析器" }
+      ]
+    },
+    {
+      "id": "async_scanners",
+      "type": "backend",
+      "label": "非同步大檔掃描與規則",
+      "sublabel": "worker_threads / Trace / Protocol",
+      "tag": ">= 4MB Offload",
+      "pos": [700, 364],
+      "size": [210, 72],
+      "explanation": "整合 8KB 對齊 Record Trace、256KB 預讀 Protocol 掃描與宣告式規則評估；>= 4MB 自動派送至 scanWorker.js 背景執行並支援 AbortSignal 取消。",
+      "sources": [
+        { "path": "src/core/asyncScanner.js", "line": 1, "end_line": 95, "label": "Worker 分派與取消控制" },
+        { "path": "src/core/scanWorker.js", "line": 1, "end_line": 52, "label": "背景掃描 Worker" },
+        { "path": "src/core/rules.js", "line": 63, "end_line": 106, "label": "宣告式異常規則評估" }
+      ]
+    },
+    {
+      "id": "binary_io",
+      "type": "backend",
+      "label": "Binary I/O 與統計分析",
+      "sublabel": "LRU HEX / 搜尋 / Diff / Hash",
+      "pos": [700, 526],
+      "size": [210, 60],
+      "explanation": "binaryIo.js 負責隨需 4KB 讀取、PieceTable Overlay 疊加與有界 LRU Intel HEX 暫存；binaryAnalysis.js 負責萬用字元搜尋、Baseline Diff、CRC32、熵值與雜湊。",
+      "sources": [
+        { "path": "src/core/binaryIo.js", "line": 1, "end_line": 100, "label": "LRU Intel HEX 與區塊 I/O" },
+        { "path": "src/core/binaryAnalysis.js", "line": 1, "end_line": 100, "label": "搜尋、Diff 與位元組統計" }
+      ]
+    },
+    {
+      "id": "schemas_fs",
+      "type": "database",
+      "label": "三層 Schema / Layout",
+      "sublabel": "Workspace / ~/.config / Built-in",
+      "pos": [40, 370],
+      "size": [196, 60],
+      "explanation": "包含專案目錄、BINSIGHT_SCHEMA_PATH / ~/.config/binsight/schemas 使用者全域目錄，以及隨 VSIX 與 CLI 共用的 10 份內建範本與離線 JSON Schema。",
+      "sources": [
+        { "path": "package.json", "line": 180, "end_line": 189, "label": "離線 JSON Schema 註冊" },
+        { "path": "src/core/configDiscovery.js", "line": 60, "end_line": 88, "label": "使用者全域 Schema 目錄" }
+      ]
+    },
+    {
+      "id": "bin_files",
+      "type": "database",
+      "label": "本機二進位 / HEX 檔",
+      "sublabel": ".bin / .raw / .dat / .hex / .bak",
+      "pos": [1010, 690],
+      "size": [216, 60],
+      "explanation": "目標暫存器傾印、韌體標頭、64MB+ Trace 或協定封包檔，以及比對用 Baseline、Scratchpad 暫存與覆寫產生的 .bak 備份。",
+      "sources": [
+        { "path": "package.json", "line": 106, "end_line": 120, "label": "支援副檔名清單" },
+        { "path": "src/vscode/hexHandler.js", "line": 120, "end_line": 180, "label": "覆寫 .bak 與 .bin/.hex 另存" }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "VS Code Extension 層 (src/vscode/ · VSIX)",
+      "wraps": ["ext_host", "hex_handler"]
+    },
+    {
+      "kind": "region",
+      "label": "共用離線核心引擎 (src/core/ · 零 vscode 相依)",
+      "wraps": ["analyzer", "codec_engine", "async_scanners", "binary_io"]
+    },
+    {
+      "kind": "region",
+      "label": "獨立 CLI / MCP 層 (src/cli/ · binsight-cli)",
+      "wraps": ["cli_mcp"]
+    }
+  ],
+  "connections": [
+    { "id": "dev-to-webview", "from": "dev", "to": "webview_ui", "label": "檢視 / 貼上 / 編輯", "variant": "emphasis" },
+    { "id": "dev-to-ext", "from": "dev", "to": "ext_host", "label": "開檔 / 存檔熱重載" },
+    { "id": "webview-to-ext", "from": "webview_ui", "to": "ext_host", "label": "postMessage IPC", "variant": "emphasis" },
+    { "id": "webview-to-codec", "from": "webview_ui", "to": "codec_engine", "label": "直接載入同構解碼", "variant": "dashed" },
+    { "id": "ext-to-hex", "from": "ext_host", "to": "hex_handler", "label": "Hex / Undo / Save-As" },
+    { "id": "ext-to-analyzer", "from": "ext_host", "to": "analyzer", "label": "分析 / Layout 載入", "variant": "emphasis" },
+    { "id": "ext-to-scanners", "from": "ext_host", "to": "async_scanners", "label": "非同步掃描 + Abort" },
+    { "id": "ai-to-climcp", "from": "ai_cli", "to": "cli_mcp", "label": "CLI / stdio MCP", "variant": "emphasis" },
+    { "id": "climcp-to-analyzer", "from": "cli_mcp", "to": "analyzer", "label": "分析 / Schema 探索", "variant": "emphasis" },
+    { "id": "climcp-to-codec", "from": "cli_mcp", "to": "codec_engine", "label": "欄位與位元解碼" },
+    { "id": "climcp-to-scanners", "from": "cli_mcp", "to": "async_scanners", "label": "Trace / Protocol 掃描" },
+    { "id": "climcp-to-io", "from": "cli_mcp", "to": "binary_io", "label": "讀取 / 搜尋 / Diff", "variant": "dashed" },
+    { "id": "hex-to-io", "from": "hex_handler", "to": "binary_io", "label": "Overlay 讀取與匯出" },
+    { "id": "hex-to-files", "from": "hex_handler", "to": "bin_files", "label": "覆寫 .bak / 另存 .bin/.hex", "variant": "dashed" },
+    { "id": "analyzer-to-scanners", "from": "analyzer", "to": "async_scanners", "label": "首頁預掃描" },
+    { "id": "analyzer-to-io", "from": "analyzer", "to": "binary_io", "label": "首頁與雜湊" },
+    { "id": "scanners-to-io", "from": "async_scanners", "to": "binary_io", "label": "Overlay 區塊讀取" },
+    { "id": "analyzer-to-schemas", "from": "analyzer", "to": "schemas_fs", "label": "載入三層 JSON" },
+    { "id": "io-to-files", "from": "binary_io", "to": "bin_files", "label": "隨需 4KB 讀取", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "雙產物打包邊界",
+      "items": [
+        "VSIX (scripts/vsix.py)：僅含 src/core, src/vscode, media, schemas, resources",
+        "Standalone CLI (scripts/cli-pkg.py)：僅含 src/core, src/cli, schemas，零 vscode 相依"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "前端五模式隔離",
+      "items": [
+        "core.js + main.js 統一廣播 schemasLoaded / baseline / workingCopySynced",
+        "各模式透過標準 Hook 與獨立 CSS 解耦，Struct View 使用專屬 readStructSlice IPC"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "離線與安全預設",
+      "items": [
+        "零執行期外部依賴、嚴格唯讀預設、Scratchpad 強制 Save-As 不覆寫暫存檔",
+        "工作區 AI Plugin 預設封鎖，需顯式 --allow-plugins 或 BINSIGHT_ALLOW_PLUGINS=1"
+      ]
+    }
+  ]
+}
