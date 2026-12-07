@@ -8,14 +8,19 @@ function createMockDom() {
   const els = new Map();
   const makeEl = (id = '', tag = 'div') => {
     const classes = new Set();
-    return {
+    let htmlVal = '';
+    const el = {
       id,
       tagName: tag.toUpperCase(),
       value: '',
       checked: false,
       disabled: false,
       textContent: '',
-      innerHTML: '',
+      get innerHTML() { return htmlVal; },
+      set innerHTML(v) {
+        htmlVal = String(v);
+        el.options = [];
+      },
       style: {setProperty() {}, removeProperty() {}},
       dataset: {},
       options: [],
@@ -33,7 +38,10 @@ function createMockDom() {
       removeAttribute() {},
       addEventListener() {},
       removeEventListener() {},
-      appendChild() {},
+      appendChild(child) {
+        if (child && child.tagName === 'OPTION') el.options.push(child);
+        return child;
+      },
       remove() {},
       querySelector() { return null; },
       querySelectorAll() { return []; },
@@ -47,6 +55,7 @@ function createMockDom() {
       scrollTop: 0,
       scrollHeight: 400
     };
+    return el;
   };
 
   const html = fs.readFileSync(path.join(ROOT, 'media/webview.html'), 'utf8');
@@ -57,18 +66,46 @@ function createMockDom() {
 }
 
 function run() {
-  console.log('1. Checking HTML/CSS/JS DOM ID consistency...');
-  const {html, els, makeEl} = createMockDom();
-  const css = fs.readFileSync(path.join(ROOT, 'media/main.css'), 'utf8');
-  assert.strictEqual(css.split('{').length - 1, css.split('}').length - 1, 'CSS braces must be balanced');
+  console.log('1. Checking HTML/CSS/JS DOM ID consistency & modular stylesheets...');
+  const {els, makeEl} = createMockDom();
+  const cssFiles = [
+    'media/styles/base.css',
+    'media/styles/registers.css',
+    'media/styles/modes.css',
+    'media/styles/hex.css',
+    'media/styles/trace-protocol.css',
+    'media/styles/components.css'
+  ];
+  let totalCssLines = 0;
+  for (const rel of cssFiles) {
+    const css = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.strictEqual(css.split('{').length - 1, css.split('}').length - 1, `CSS braces must be balanced in ${rel}`);
+    totalCssLines += css.split('\n').length;
+  }
+  const baseCss = fs.readFileSync(path.join(ROOT, 'media/styles/base.css'), 'utf8');
+  assert(/\.cmd-more\s*\{[^}]*display:\s*inline-flex/.test(baseCss), '.cmd-more must use inline-flex for View alignment');
 
   const htmlIds = new Set(els.keys());
   const jsFiles = [
-    'media/core/math.js', 'media/core/protocolRenderer.js', 'media/core/ui.js', 'media/core.js',
-    'media/modes/hex/codec.js', 'media/modes/hex/state.js', 'media/modes/hex/render.js',
-    'media/modes/hex/actions.js', 'media/modes/hex/index.js', 'media/modes/structView.js',
-    'media/modes/recordTrace.js', 'media/modes/protocolAnalyze.js', 'media/modes/registers/state.js',
-    'media/modes/registers/render.js', 'media/modes/registers/index.js', 'media/main.js'
+    'src/core/codec.js',
+    'media/core/protocolRenderer.js',
+    'media/core/ui.js',
+    'media/core.js',
+    'media/modes/hex/codec.js',
+    'media/modes/hex/state.js',
+    'media/modes/hex/render.js',
+    'media/modes/hex/actions.js',
+    'media/modes/hex/events.js',
+    'media/modes/hex/index.js',
+    'media/modes/structView.js',
+    'media/modes/recordTrace.js',
+    'media/modes/protocol/state.js',
+    'media/modes/protocol/render.js',
+    'media/modes/protocol/index.js',
+    'media/modes/registers/state.js',
+    'media/modes/registers/render.js',
+    'media/modes/registers/index.js',
+    'media/main.js'
   ];
   const dynamicIds = new Set([
     'proto-reset-filters', 'reg-empty-add-seg', 'reg-empty-open-hex', 'reg-empty-open-layout',
@@ -82,11 +119,26 @@ function run() {
       }
     }
   }
-  console.log(`   ✔ Verified ${htmlIds.size} HTML IDs & balanced CSS`);
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'media/core.js'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'media/core/ui.js'), 'utf8');
+  assert(!/\b(hexState|hexRender)\b/.test(coreSrc), 'core.js must not reach into hexEditor internals');
+  assert(!/\b(hexState|hexRender)\b/.test(uiSrc), 'core/ui.js must not reach into hexEditor internals');
+  for (const rel of ['media/modes/structView.js', 'media/modes/registers/index.js', 'src/vscode/webviewSession.js']) {
+    const s = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert(!s.includes('__struct_view__'), `${rel} must use dedicated readStructSlice/structSliceData IPC`);
+  }
+  console.log(`   ✔ Verified ${htmlIds.size} HTML IDs, mode isolation boundaries & ${cssFiles.length} balanced CSS files (${totalCssLines} lines)`);
 
-  console.log('2. Simulating full 5-tab Webview initialization...');
+  console.log('2. Simulating full 5-tab Webview initialization with shared isomorphic codec...');
+  const windowMessageListeners = [];
+  const postedMessages = [];
   global.window = global;
-  global.window.addEventListener = () => {};
+  global.window.addEventListener = (ev, fn) => {
+    if (ev === 'message' && typeof fn === 'function') windowMessageListeners.push(fn);
+  };
+  const dispatchWindowMessage = (data) => {
+    for (const fn of windowMessageListeners) fn({data});
+  };
   global.document = {
     documentElement: {style: {setProperty() {}}},
     body: makeEl('body', 'body'),
@@ -96,22 +148,28 @@ function run() {
     addEventListener: () => {},
     createElement: (t) => makeEl('', t)
   };
-  global.acquireVsCodeApi = () => ({postMessage() {}, getState() { return {}; }, setState() {}});
+  global.acquireVsCodeApi = () => ({
+    postMessage(m) { postedMessages.push(m); },
+    getState() { return {}; },
+    setState() {}
+  });
   global.navigator = {clipboard: {writeText: async () => {}}};
   global.ResizeObserver = class { observe() {} disconnect() {} };
   global.requestAnimationFrame = () => {};
+  global.cancelAnimationFrame = () => {};
 
-  const {getBuiltinSchemas} = require(path.join(ROOT, 'src/registerParser'));
-  const analyzer = require(path.join(ROOT, 'src/analyzer'));
-  const report = analyzer.analyzeFile(path.join(ROOT, 'samples/fw_header_struct.bin'));
+  const {getBuiltinSchemas} = require(path.join(ROOT, 'src/core/registerParser'));
+  const analyzer = require(path.join(ROOT, 'src/core/analyzer'));
+  const report = analyzer.analyzeFile(path.join(ROOT, 'samples/struct-telemetry.bin'));
   report.schemas = getBuiltinSchemas();
   report.hexChunk = {offset: 0, bytes: new Array(128).fill(0x41)};
   report.hashes = {skipped: true, reason: 'test'};
   global.__BINSIGHT_DATA__ = report;
 
   for (const rel of jsFiles) require(path.join(ROOT, rel));
+  assert(typeof global.window.BinsightMath?.evalFieldExpr === 'function', 'Shared codec must attach window.BinsightMath');
   assert.strictEqual(els.get('sl-container').innerHTML, '', 'Struct View should defer rendering until activated');
-  console.log('   ✔ All 5 tabs initialized cleanly (lazy rendering verified)');
+  console.log('   ✔ All 5 tabs initialized cleanly (shared codec + lazy rendering verified)');
 
   console.log('3. Testing Jump/Range parser, strict Read-Only, openSchemaInTab, and search highlight...');
   const {parseJumpOrRangeExpression} = Binsight.hexCodec;
@@ -129,11 +187,46 @@ function run() {
 
   Binsight.switchTab('tab-struct-view');
   assert(els.get('sl-container').innerHTML.includes('FW_IMAGE_HEADER'), 'Struct View should render on activation');
+  postedMessages.length = 0;
   assert.strictEqual(Binsight.openSchemaInTab('builtin-struct-fw-header', 0x10), true);
+  assert(postedMessages.some((m) => m.type === 'readStructSlice' && m.startOffset === 0x10),
+      'Struct View must use dedicated readStructSlice IPC');
   assert.strictEqual(Binsight.openSchemaInTab('builtin-repeat-72b-8k', 0x2000), true);
   assert.strictEqual(Binsight.openSchemaInTab('builtin-protocol-ufs-upiu', 0), true);
   assert.strictEqual(Binsight.openSchemaInTab('builtin-sys-ctrl', 0x400), true);
   assert.strictEqual(Binsight.openSchemaInTab('non-existent', 0), false);
+
+  // Verify broadcast isolation: schemasLoaded updates global schemas BEFORE all 5 modes run
+  dispatchWindowMessage({
+    type: 'schemasLoaded',
+    hotReloaded: true,
+    schemas: [{id: 'hot-struct-v2', name: 'Hot Struct V2', mode: 'struct-view', byteSpan: 8, fields: []}]
+  });
+  assert(Binsight.schemas.some((s) => s.id === 'hot-struct-v2'), 'Global schemas must merge before mode broadcast');
+  assert(els.get('hex-schema-overlay').options.some((o) => o.value === 'hot-struct-v2'),
+      'Hex overlay select must see hot-reloaded schema even though hexEditor runs first');
+  assert(els.get('sl-schema-select').innerHTML.includes('hot-struct-v2'),
+      'Struct View select must receive schemasLoaded broadcast');
+
+  // Verify global HUD ownership for Baseline Diff & active-mode status pill
+  dispatchWindowMessage({
+    type: 'baselineLoaded',
+    baselineFileName: 'golden.bin',
+    diffSummary: {totalDiffBytes: 2, regions: []},
+    segmentSlices: []
+  });
+  assert.strictEqual(els.get('baseline-chip').textContent, 'DIFF: golden.bin');
+  assert(!els.get('baseline-chip').classList.contains('hidden'));
+  assert(!els.get('btn-clear-baseline').classList.contains('hidden'));
+  dispatchWindowMessage({type: 'baselineCleared'});
+  assert(els.get('baseline-chip').classList.contains('hidden'));
+  assert(els.get('btn-clear-baseline').classList.contains('hidden'));
+
+  Binsight.switchTab('tab-hex');
+  assert(!els.get('pill-mode-status').classList.contains('hidden'), 'Status pill should reflect active Hex Edit mode');
+  Binsight.switchTab('tab-struct-view');
+  assert(els.get('pill-mode-status').classList.contains('hidden'), 'Status pill should hide on read-only tabs');
+  Binsight.switchTab('tab-hex');
 
   Binsight.hexState.state.searchMatches = [{offset: 0x10, length: 2}, {offset: 0x30, length: 2}];
   Binsight.hexState.state.activeSearchOffset = 0x30;
@@ -141,9 +234,116 @@ function run() {
   const rowsHtml = els.get('hex-rows').innerHTML;
   assert(rowsHtml.includes('class="hb search-hit" data-abs="16"'), 'Non-current match should only have search-hit');
   assert(rowsHtml.includes('search-hit search-hit-current" data-abs="48"'), 'Current match should have search-hit-current');
-  console.log('   ✔ Verified Jump/Range, strict Read-Only, openSchemaInTab, and search-hit-current');
+  console.log('   ✔ Verified Jump/Range, strict Read-Only, openSchemaInTab, broadcast isolation & search-hit-current');
 
-  console.log('\n✅ All Webview frontend checks passed!');
+  console.log('4. Testing VS Code layer activation, Sidebar user schemas, WebviewHtml & scratchpad Save-As redirect...');
+  const os = require('os');
+  const Module = require('module');
+  const registeredCommands = new Map();
+  let savedDialogPath = null;
+  const mockVscode = {
+    StatusBarAlignment: {Right: 2},
+    ViewColumn: {Active: 1, Beside: 2},
+    TreeItemCollapsibleState: {None: 0, Collapsed: 1, Expanded: 2},
+    ThemeIcon: class { constructor(id) { this.id = id; } },
+    TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } },
+    EventEmitter: class { constructor() { this.event = () => {}; } fire() {} },
+    Uri: {file: (p) => ({scheme: 'file', fsPath: p, toString: () => 'file://' + p})},
+    workspace: {
+      workspaceFolders: [{uri: {fsPath: ROOT}}],
+      onDidSaveTextDocument: () => ({dispose() {}})
+    },
+    window: {
+      createStatusBarItem: () => ({text: '', tooltip: '', command: '', show() {}, dispose() {}}),
+      registerCustomEditorProvider: () => ({dispose() {}}),
+      registerTreeDataProvider: () => ({dispose() {}}),
+      showSaveDialog: async () => (savedDialogPath ? {fsPath: savedDialogPath} : null),
+      showWarningMessage: async () => null,
+      showInformationMessage: () => {},
+      showErrorMessage: (m) => { throw new Error('Unexpected VS Code error: ' + m); },
+      setStatusBarMessage: () => {}
+    },
+    commands: {
+      registerCommand: (id, fn) => { registeredCommands.set(id, fn); return {dispose() {}}; },
+      executeCommand: async () => {}
+    }
+  };
+
+  const origLoad = Module._load;
+  Module._load = (req, parent, isMain) => (req === 'vscode' ? mockVscode : origLoad(req, parent, isMain));
+  try {
+    const ext = require(path.join(ROOT, 'src/vscode/extension'));
+    const ctx = {extensionPath: ROOT, subscriptions: []};
+    ext.activate(ctx);
+    assert(registeredCommands.has('binsight.statusBarAction'));
+    assert(registeredCommands.has('binsight.reopenAsText'));
+    assert(registeredCommands.has('binsight.createUserSchema'));
+    assert(registeredCommands.has('binsight.openUserSchemasFolder'));
+
+    const {BinsightSidebarProvider} = require(path.join(ROOT, 'src/vscode/sidebarProvider'));
+    const topItems = new BinsightSidebarProvider().getChildren();
+    assert(topItems.some((i) => i.contextValue === 'userSchemas'));
+
+    const {getWebviewHtml} = require(path.join(ROOT, 'src/vscode/webviewHtml'));
+    const renderedHtml = getWebviewHtml(
+        ctx, {cspSource: 'vscode-resource:', asWebviewUri: (u) => u.fsPath},
+        {fileName: 'test.bin', filePath: '/tmp/test.bin', formattedSize: '4 B', schemas: []});
+    assert(renderedHtml.includes('styles/base.css') && renderedHtml.includes('codec.js'));
+
+    const {handleHexMessage} = require(path.join(ROOT, 'src/vscode/hexHandler'));
+    const {PieceTable} = require(path.join(ROOT, 'src/core/pieceTable'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'binsight-wv-save-'));
+    const scratchSrc = path.join(tmpDir, 'binsight-pasted.bin');
+    fs.writeFileSync(scratchSrc, Buffer.from([0x11, 0x22, 0x33, 0x44]));
+    const pt = new PieceTable(4);
+    pt.overwrite(0, [0xaa, 0xbb], 'Edit');
+    savedDialogPath = path.join(tmpDir, 'saved.bin');
+    let promotedPath = null;
+    handleHexMessage({type: 'saveBinaryInPlace', viewOffset: 0, viewLength: 16}, {
+      panel: {webview: {postMessage() {}}},
+      getBaseFilePath: () => scratchSrc,
+      getFileName: () => 'Pasted Hex Scratchpad',
+      getSourceKind: () => 'scratchpad',
+      promoteSavedFile: (p, sz) => { promotedPath = p; pt.resetToDisk(sz); },
+      getBaselineFilePath: () => null,
+      getPieceTable: () => pt,
+      syncWorkingCopyState: async () => {}
+    }).then(async () => {
+      try {
+        assert.strictEqual(promotedPath, savedDialogPath);
+        assert.deepStrictEqual(Array.from(fs.readFileSync(savedDialogPath)), [0xaa, 0xbb, 0x33, 0x44]);
+        assert.deepStrictEqual(Array.from(fs.readFileSync(scratchSrc)), [0x11, 0x22, 0x33, 0x44]);
+
+        // Also test saving an unedited scratchpad as Intel HEX (.hex)
+        const cleanPt = new PieceTable(4);
+        savedDialogPath = path.join(tmpDir, 'exported.hex');
+        promotedPath = null;
+        await handleHexMessage({type: 'saveBinaryInPlace', viewOffset: 0, viewLength: 16}, {
+          panel: {webview: {postMessage() {}}},
+          getBaseFilePath: () => scratchSrc,
+          getFileName: () => 'Scratchpad (Unsaved)',
+          getSourceKind: () => 'scratchpad',
+          promoteSavedFile: (p, sz) => { promotedPath = p; cleanPt.resetToDisk(sz); },
+          getBaselineFilePath: () => null,
+          getPieceTable: () => cleanPt,
+          syncWorkingCopyState: async () => {}
+        });
+        assert.strictEqual(promotedPath, savedDialogPath);
+        const exportedHex = fs.readFileSync(savedDialogPath, 'utf8');
+        assert(exportedHex.includes('11223344') && exportedHex.includes(':00000001FF'));
+        console.log('   ✔ Verified VS Code activation, Sidebar user schemas, WebviewHtml & scratchpad .bin/.hex Save-As');
+        console.log('\n✅ All Webview & VS Code layer checks passed!');
+      } finally {
+        fs.rmSync(tmpDir, {recursive: true, force: true});
+      }
+    }).catch((err) => {
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+      console.error('❌ VS Code layer test failed:', err);
+      process.exit(1);
+    });
+  } finally {
+    Module._load = origLoad;
+  }
 }
 
 run();

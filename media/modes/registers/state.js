@@ -109,25 +109,16 @@ function parseUserBigIntWithWidth(str, bitWidth) {
   }
 }
 
-function updateTopStatusBar() {
-  const baseChip = document.getElementById('baseline-chip');
-  const clearBaseBtn = document.getElementById('btn-clear-baseline');
-  if (state.baselineFileName) {
-    baseChip.textContent = `DIFF: ${state.baselineFileName}`;
-    baseChip.classList.remove('hidden');
-    baseChip.classList.add('diff-active');
-    clearBaseBtn.classList.remove('hidden');
-  } else {
-    baseChip.classList.add('hidden');
-    clearBaseBtn.classList.add('hidden');
-  }
-
-  let modifiedSegCount = 0;
+function getModifiedSegmentCount() {
+  let count = 0;
   for (const seg of state.segments) {
-    if (isSegmentModified(seg)) modifiedSegCount++;
+    if (isSegmentModified(seg)) count++;
   }
+  return count;
+}
 
-  const statusPill = document.getElementById('pill-mode-status');
+function updateTopStatusBar() {
+  const modifiedSegCount = getModifiedSegmentCount();
   const editToggleBtn = document.getElementById('btn-reg-edit-toggle');
   const regBanner = document.getElementById('reg-edit-banner');
   const regBannerText = document.getElementById('reg-edit-banner-text');
@@ -138,18 +129,6 @@ function updateTopStatusBar() {
     editToggleBtn.classList.toggle('active', state.editMode);
     editToggleBtn.setAttribute('aria-pressed', state.editMode ? 'true' : 'false');
     editToggleBtn.textContent = state.editMode ? 'Editing' : 'Read-Only';
-  }
-
-  if (statusPill) {
-    if (!state.editMode) {
-      statusPill.textContent = modifiedSegCount > 0 ? `${modifiedSegCount} modified` : 'Read-Only';
-      statusPill.classList.toggle('dirty', modifiedSegCount > 0);
-      statusPill.classList.toggle('hidden', modifiedSegCount === 0);
-    } else {
-      statusPill.classList.remove('hidden');
-      statusPill.textContent = modifiedSegCount > 0 ? `Edit (${modifiedSegCount} mod)` : 'Edit';
-      statusPill.classList.add('dirty');
-    }
   }
 
   const hasMods = modifiedSegCount > 0;
@@ -163,6 +142,8 @@ function updateTopStatusBar() {
   }
   regBannerRevert?.classList.toggle('hidden', !hasMods);
   regBannerSave?.classList.toggle('hidden', !hasMods);
+  B.setTabDirty?.('tab-registers', hasMods);
+  B.syncModeStatusPill?.();
 }
 
 function populateLayoutSelect() {
@@ -248,6 +229,7 @@ B.registersInternal = {
   state,
   makeSegment,
   writeWordBigInt,
+  getModifiedSegmentCount,
   isSegmentModified,
   isRegDifferentFromReset,
   parseUserBigIntWithWidth,

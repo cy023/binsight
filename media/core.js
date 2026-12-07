@@ -11,6 +11,64 @@ function getSchemaById(schemaId) {
   return schemas.find((s) => s.id === schemaId) || schemas[0] || defaultSchema;
 }
 
+function mergeSchemas(incoming) {
+  if (!Array.isArray(incoming) || incoming.length === 0) return false;
+  for (const newSch of incoming) {
+    if (!newSch || !newSch.id) continue;
+    const idx = schemas.findIndex((s) => s.id === newSch.id);
+    if (idx >= 0) schemas[idx] = newSch;
+    else schemas.unshift(newSch);
+  }
+  return true;
+}
+
+function updateBaselineHud(baselineFileName) {
+  const baseChip = document.getElementById('baseline-chip');
+  const clearBaseBtn = document.getElementById('btn-clear-baseline');
+  if (baselineFileName) {
+    if (baseChip) {
+      baseChip.textContent = `DIFF: ${baselineFileName}`;
+      baseChip.classList.remove('hidden');
+      baseChip.classList.add('diff-active');
+    }
+    clearBaseBtn?.classList.remove('hidden');
+  } else {
+    baseChip?.classList.add('hidden');
+    clearBaseBtn?.classList.add('hidden');
+  }
+}
+
+function getActiveMode() {
+  const modeKey = TAB_TO_MODE[activeTabId];
+  return (modeKey && window.Binsight?.modes?.[modeKey]) || null;
+}
+
+function syncModeStatusPill() {
+  const statusPill = document.getElementById('pill-mode-status');
+  if (!statusPill) return;
+  const info = getActiveMode()?.getStatusPill?.();
+  if (!info || !info.visible) {
+    statusPill.classList.add('hidden');
+    return;
+  }
+  statusPill.classList.remove('hidden');
+  statusPill.textContent = info.text || '';
+  statusPill.classList.toggle('dirty', Boolean(info.dirty));
+}
+
+function handleGlobalMessage(msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === 'schemasLoaded') {
+    mergeSchemas(msg.schemas);
+  } else if (msg.type === 'layoutProfileHydrated') {
+    mergeSchemas(msg.extraSchemas);
+  } else if (msg.type === 'baselineLoaded') {
+    updateBaselineHud(msg.baselineFileName || 'Baseline');
+  } else if (msg.type === 'baselineCleared') {
+    updateBaselineHud(null);
+  }
+}
+
 function parseAddressInput(raw, fallback = 0) {
   const s = String(raw || '').trim();
   if (!s) return fallback;
@@ -97,6 +155,10 @@ function switchTab(targetId) {
   const modeObj = modeKey && window.Binsight?.modes?.[modeKey];
   if (modeObj && typeof modeObj.onActivate === 'function') {
     modeObj.onActivate();
+  }
+  syncModeStatusPill();
+  if (modeKey) {
+    vscode.postMessage({type: 'activeTabChanged', mode: modeKey});
   }
 }
 
@@ -225,12 +287,29 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+    if (getActiveMode()?.onSave?.()) {
+      e.preventDefault();
+      return;
+    }
+    const canSaveScratch = report.sourceKind === 'scratchpad' && (report.fileSize || 0) > 0;
+    if (canSaveScratch) {
+      e.preventDefault();
+      vscode.postMessage({type: 'saveBinaryInPlace', viewOffset: 0, viewLength: 4096});
+      return;
+    }
+  }
+
   if (isEditing) return;
 
-  const modeKey = TAB_TO_MODE[activeTabId];
-  const modeObj = modeKey && window.Binsight?.modes?.[modeKey];
-  if (activeTabId === 'tab-hex' && modeObj?.isTextInputActive?.() && e.key.length === 1 && !e.ctrlKey && !e.metaKey &&
-      !e.altKey) {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') {
+    e.preventDefault();
+    window.Binsight?.openPasteHexModal?.();
+    return;
+  }
+
+  const modeObj = getActiveMode();
+  if (modeObj?.isTextInputActive?.() && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
     modeObj.handleKeyDown(e);
     return;
   }
@@ -302,7 +381,10 @@ const baseB = {
   escapeHtml,
   switchTab,
   setTabDirty,
+  syncModeStatusPill,
+  handleGlobalMessage,
   getActiveTabId: () => activeTabId,
+  getActiveMode,
   jumpToHex,
   getUiState,
   patchUiState,

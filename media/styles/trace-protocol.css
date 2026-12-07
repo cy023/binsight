@@ -1,0 +1,255 @@
+/* ============================================================================
+   Record Trace, Protocol Analyze & Struct View Mode Styles
+   ============================================================================ */
+#sl-container {
+  overflow-x: auto;
+}
+
+.repeat-layout,
+.proto-layout {
+  display: grid;
+  gap: 2px;
+  align-items: stretch;
+}
+
+.repeat-layout {
+  grid-template-columns: 1fr 8px var(--rs-detail-w, 370px);
+}
+
+.proto-layout {
+  grid-template-columns: var(--proto-list-w, 1fr) 8px 1fr;
+}
+
+.repeat-layout.no-detail {
+  grid-template-columns: 1fr;
+}
+
+.repeat-layout.no-detail .split-resizer {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .repeat-layout,
+  .proto-layout {
+    grid-template-columns: 1fr;
+  }
+  .repeat-layout .split-resizer,
+  .proto-layout .split-resizer {
+    display: none;
+  }
+}
+
+.repeat-table-pane,
+.repeat-detail-pane,
+.proto-list-pane {
+  max-height: 640px;
+  min-width: 0;
+}
+
+.repeat-table-pane {
+  overflow: auto;
+  padding: 4px 8px;
+}
+
+.repeat-detail-pane {
+  overflow-y: auto;
+  padding: 8px 10px;
+}
+
+.entry-row {
+  cursor: pointer;
+}
+
+.entry-row.skipped-row {
+  opacity: 0.45;
+}
+
+.entry-row.sev-error {
+  background: rgba(244, 71, 71, 0.12);
+  box-shadow: inset 3px 0 0 #f44747;
+}
+
+.entry-row.sev-warn {
+  background: rgba(204, 167, 0, 0.11);
+  box-shadow: inset 3px 0 0 #cca700;
+}
+
+.entry-row.sev-info {
+  background: rgba(55, 148, 255, 0.08);
+  box-shadow: inset 3px 0 0 #3794ff;
+}
+
+.proto-list-pane {
+  overflow-y: auto;
+  padding: 4px 6px;
+  min-width: 0;
+}
+
+.proto-diagram-pane {
+  overflow-x: auto;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.proto-spec-grid {
+  width: 680px;
+  max-width: 100%;
+  min-width: 440px;
+  resize: horizontal;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  overflow: auto;
+  font-family: var(--font-mono);
+}
+
+.size-compact .proto-spec-grid {
+  width: 560px;
+  min-width: 400px;
+}
+
+.size-compact .proto-word-row {
+  min-height: 24px;
+}
+
+.size-compact .proto-field-box {
+  padding: 1px 3px;
+  line-height: 1.1;
+}
+
+.size-compact .proto-fld-name {
+  font-size: 11px;
+}
+
+.size-compact .proto-fld-val,
+.size-compact .proto-fld-enum {
+  font-size: 10.5px;
+}
+
+.size-large .proto-spec-grid {
+  width: 100%;
+}
+
+.size-large .proto-word-row {
+  min-height: 40px;
+}
+
+.size-large .proto-fld-name {
+  font-size: 12.5px;
+}
+
+.size-large .proto-fld-val {
+  font-size: 12px;
+}
+
+.proto-ruler-row {
+  display: grid;
+  grid-template-columns: 48px repeat(4, 1fr);
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.proto-ruler-cell {
+  padding: 2px;
+  border-left: 1px solid var(--border-color);
+}
+
+.proto-bit-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  padding: 0 3px;
+  opacity: 0.7;
+}
+
+.proto-word-row {
+  display: grid;
+  grid-template-columns: 48px repeat(32, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border-color);
+  min-height: 32px;
+}
+
+.proto-word-row:last-child {
+  border-bottom: none;
+}
+
+.proto-row-offset {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--bg-card);
+  border-right: 1px solid var(--border-color);
+  padding: 1px 2px;
+}
+
+.proto-field-box {
+  border-right: 1px solid var(--border-color);
+  padding: 2px 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.proto-field-box:last-child {
+  border-right: none;
+}
+
+.proto-field-box:hover {
+  background: rgba(55, 148, 255, 0.1);
+}
+
+.proto-field-box.active {
+  background: rgba(55, 148, 255, 0.18);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.proto-field-box.rsvd-box {
+  opacity: 0.38;
+  background: rgba(128, 128, 128, 0.04);
+}
+
+.proto-field-box.search-match {
+  outline: 1px solid var(--ok);
+  background: rgba(78, 201, 176, 0.14);
+}
+
+.proto-field-box.search-dim {
+  opacity: 0.35;
+}
+
+.proto-fld-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.proto-fld-val {
+  font-size: 11.5px;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.proto-fld-enum {
+  font-size: 11px;
+  color: var(--ok);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}

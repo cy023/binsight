@@ -3,8 +3,18 @@ const {report, switchTab, modes} = B;
 
 Object.values(modes).forEach((m) => m.init && m.init());
 
+const BROADCAST_TYPES = new Set(['schemasLoaded', 'baselineLoaded', 'baselineCleared', 'workingCopySynced']);
+
 window.addEventListener('message', (event) => {
   const msg = event.data;
+  if (!msg || !msg.type) return;
+  B.handleGlobalMessage?.(msg);
+  if (BROADCAST_TYPES.has(msg.type)) {
+    for (const m of Object.values(modes)) {
+      m.handleMessage?.(msg);
+    }
+    return;
+  }
   for (const m of Object.values(modes)) {
     if (m.handleMessage && m.handleMessage(msg)) return;
   }

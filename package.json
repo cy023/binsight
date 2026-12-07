@@ -1,7 +1,7 @@
 {
   "name": "binsight",
   "displayName": "Binsight - Hardware Register & Binary Inspector",
-  "description": "Offline Multi-Segment Hardware Register, Struct, and Bitfield Binary Inspector for VS Code.",
+  "description": "Offline Multi-Segment Hardware Register, Struct, Trace, and Protocol Binary Inspector for VS Code.",
   "version": "0.1.0",
   "publisher": "local-dev",
   "license": "MIT",
@@ -26,31 +26,60 @@
     "onCommand:binsight.inspectFile",
     "onCommand:binsight.inspectActiveFile",
     "onCommand:binsight.inspectPastedHex",
+    "onCommand:binsight.reopenAsText",
+    "onCommand:binsight.createUserSchema",
+    "onCommand:binsight.openUserSchemasFolder",
+    "onCommand:binsight.statusBarAction",
     "onCustomEditor:binsight.binaryPreview"
   ],
-  "main": "./src/extension.js",
+  "main": "./src/vscode/extension.js",
+  "bin": {
+    "binsight": "./src/cli/cli.js"
+  },
   "contributes": {
     "commands": [
       {
-        "command": "binsight.inspectFile",
-        "title": "Open with Binsight",
+        "command": "binsight.inspectActiveFile",
+        "title": "Open Active File",
         "category": "Binsight"
       },
       {
-        "command": "binsight.inspectActiveFile",
-        "title": "Inspect Active File",
+        "command": "binsight.inspectFile",
+        "title": "Open File...",
         "category": "Binsight"
       },
       {
         "command": "binsight.inspectPastedHex",
-        "title": "Inspect Pasted Hex / Text",
+        "title": "Paste Hex / Text",
         "category": "Binsight"
       },
       {
+        "command": "binsight.reopenAsText",
+        "title": "Reopen as Text",
+        "category": "Binsight"
+      },
+      {
+        "command": "binsight.createUserSchema",
+        "title": "New Schema...",
+        "category": "Binsight",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "binsight.openUserSchemasFolder",
+        "title": "Open Schemas Folder",
+        "category": "Binsight",
+        "icon": "$(folder-opened)"
+      },
+      {
         "command": "binsight.refreshSidebar",
-        "title": "Refresh Binsight Explorer",
+        "title": "Refresh",
         "category": "Binsight",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "binsight.statusBarAction",
+        "title": "Quick Menu",
+        "category": "Binsight"
       }
     ],
     "viewsContainers": {
@@ -73,7 +102,7 @@
     "customEditors": [
       {
         "viewType": "binsight.binaryPreview",
-        "displayName": "Binsight Register & Binary Inspector",
+        "displayName": "Binsight",
         "selector": [
           {
             "filenamePattern": "*.bin"
@@ -92,11 +121,43 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "binsight.inspectActiveFile",
+          "when": "activeCustomEditorId != 'binsight.binaryPreview'"
+        },
+        {
+          "command": "binsight.reopenAsText",
+          "when": "activeCustomEditorId == 'binsight.binaryPreview'"
+        },
+        {
+          "command": "binsight.openUserSchemasFolder",
+          "when": "false"
+        },
+        {
+          "command": "binsight.refreshSidebar",
+          "when": "false"
+        },
+        {
+          "command": "binsight.statusBarAction",
+          "when": "false"
+        }
+      ],
       "view/title": [
+        {
+          "command": "binsight.createUserSchema",
+          "when": "view == binsight.sidebarView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "binsight.openUserSchemasFolder",
+          "when": "view == binsight.sidebarView",
+          "group": "navigation@2"
+        },
         {
           "command": "binsight.refreshSidebar",
           "when": "view == binsight.sidebarView",
-          "group": "navigation"
+          "group": "navigation@3"
         }
       ],
       "explorer/context": [
@@ -108,7 +169,11 @@
       "editor/title/context": [
         {
           "command": "binsight.inspectFile",
-          "group": "1_modification"
+          "group": "1_modification@1"
+        },
+        {
+          "command": "binsight.reopenAsText",
+          "group": "1_modification@2"
         }
       ]
     },
@@ -125,10 +190,13 @@
   },
   "scripts": {
     "test": "node scripts/test-analyzer.js && node scripts/test-webview.js",
-    "format": "clang-format -i src/*.js media/*.js media/core/*.js media/modes/*.js media/modes/hex/*.js media/modes/registers/*.js scripts/test-analyzer.js scripts/test-webview.js",
-    "mcp": "node src/mcpServer.js",
-    "cli": "node src/cli.js",
-    "package": "python3 scripts/package-vsix.py",
-    "install": "python3 scripts/install-vsix.py"
+    "verify": "python3 scripts/verify-all.py",
+    "format": "clang-format -i src/core/*.js src/cli/*.js src/vscode/*.js media/*.js media/core/*.js media/modes/*.js media/modes/hex/*.js media/modes/protocol/*.js media/modes/registers/*.js scripts/test-analyzer.js scripts/test-webview.js scripts/generate-samples.js",
+    "mcp": "node src/cli/mcpServer.js",
+    "cli": "node src/cli/cli.js",
+    "package": "python3 scripts/vsix.py package",
+    "install": "python3 scripts/vsix.py install",
+    "package:cli": "python3 scripts/cli-pkg.py package",
+    "install:cli": "python3 scripts/cli-pkg.py install"
   }
 }

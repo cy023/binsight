@@ -32,11 +32,11 @@ function setSlEndian(endian) {
   slEndianToggle.classList.toggle('active', norm === 'big');
 }
 
-function populateStructViewSelect() {
+function populateStructViewSelect(preserveValue = null) {
   if (!slSchemaSelect) return;
-  populateModeSchemaSelect(slSchemaSelect, 'struct-view');
+  populateModeSchemaSelect(slSchemaSelect, 'struct-view', preserveValue);
   const active = getSchemaById(slSchemaSelect.value);
-  if (active) setSlEndian(active.endianness || 'little');
+  if (active && !preserveValue) setSlEndian(active.endianness || 'little');
 }
 
 function renderStructView() {
@@ -137,8 +137,7 @@ function requestStructViewSlice(syncEndian = false) {
   const sch = getSchemaById(slSchemaSelect.value);
   if (syncEndian && sch) setSlEndian(sch.endianness || 'little');
   vscode.postMessage({
-    type: 'readSegmentSlice',
-    segmentId: '__struct_view__',
+    type: 'readStructSlice',
     startOffset: parseAddressInput(slOffsetInput?.value, 0),
     byteSpan: sch ? sch.byteSpan : 64
   });
@@ -229,7 +228,20 @@ B.modes.structView = {
       renderStructView();
       return false;
     }
-    if (msg.type === 'segmentSliceData' && msg.segmentId === '__struct_view__') {
+    if (msg.type === 'schemasLoaded' && Array.isArray(msg.schemas)) {
+      const prevId = slSchemaSelect?.value || null;
+      populateStructViewSelect(prevId);
+      const activeId = slSchemaSelect?.value || null;
+      if (activeId && msg.schemas.some((s) => s.id === activeId)) {
+        needsWorkingRefresh = true;
+        if (B.getActiveTabId?.() === 'tab-struct-view') {
+          needsWorkingRefresh = false;
+          requestStructViewSlice(false);
+        }
+      }
+      return false;
+    }
+    if (msg.type === 'structSliceData') {
       slBytes = (msg.bytes || []).slice();
       slBaselineBytes = Array.isArray(msg.baselineBytes) ? msg.baselineBytes.slice() : null;
       renderStructView();

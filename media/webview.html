@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP_SOURCE}} 'unsafe-inline'; script-src 'nonce-{{NONCE}}';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link href="{{STYLE_URI}}" rel="stylesheet">
+  {{STYLES}}
   <title>Binsight - {{TITLE_FILE_NAME}}</title>
 </head>
 <body>
@@ -26,14 +26,13 @@
     </div>
 
     <div class="hud-right">
+      <button id="btn-hud-save" class="btn btn-primary hidden" title="Save Scratchpad as .bin or .hex (Ctrl+S)">Save...</button>
+      <button id="btn-paste-hex" class="btn" title="Paste Hex or Plain Text and parse across all 5 tabs (Ctrl+Shift+V)">Paste</button>
       <button id="btn-clear-baseline" class="btn btn-alert hidden" title="Clear Baseline Diff">✕ Clear Diff</button>
       <button id="btn-shortcuts" class="btn btn-icon" title="Keyboard Shortcuts (?)">?</button>
       <details class="cmd-more hud-overflow-menu">
-        <summary class="btn btn-icon" title="More Actions (Paste Hex, Compare, Zoom)">⋯</summary>
+        <summary class="btn btn-icon" title="More Actions (Compare, Zoom)">⋯</summary>
         <div class="cmd-more-menu hud-menu-panel" role="menu">
-          <button id="btn-paste-hex" class="hud-menu-item btn" title="Paste Hex or Plain Text and parse across all 5 tabs">
-            <span>Paste Hex / Text...</span>
-          </button>
           <button id="btn-compare-baseline" class="hud-menu-item btn" title="Compare against a Golden / Baseline .bin/.hex file">
             <span>Compare Baseline...</span>
           </button>
@@ -45,7 +44,7 @@
             </div>
             <div class="hud-zoom-controls">
               <button id="ui-zoom-minus" type="button" class="hud-zoom-step" title="Zoom Out (Ctrl+-)">−</button>
-              <input id="ui-zoom-range" type="range" min="60" max="200" step="5" value="100" title="Drag to adjust UI zoom (60%–200%)" />
+              <input id="ui-zoom-range" type="range" min="80" max="150" step="1" value="100" title="Drag to adjust content zoom (80%–150%)" />
               <button id="ui-zoom-plus" type="button" class="hud-zoom-step" title="Zoom In (Ctrl+=)">+</button>
             </div>
           </div>
@@ -59,7 +58,7 @@
     </div>
   </header>
 
-  <main class="content">
+  <main id="main-content" class="content">
     <!-- Tab 5: Registers (Multi-Segment Register Map) -->
     <section id="tab-registers" class="tab-panel">
       <div class="cmd-strip">
@@ -67,7 +66,7 @@
           <button id="btn-add-segment" class="btn btn-primary">+ Segment</button>
 
           <details class="cmd-more">
-            <summary class="btn" title="Layout Profiles & Export">Tools ▾</summary>
+            <summary class="btn btn-dropdown" title="Layout Profiles & Export">Tools</summary>
             <div class="cmd-more-menu">
               <div class="cmd-more-row">
                 <label>Layout:</label>
@@ -84,7 +83,7 @@
           </details>
 
           <details class="cmd-more">
-            <summary class="btn" title="Register View Options">View ▾</summary>
+            <summary class="btn btn-dropdown" title="Register View Options">View</summary>
             <div class="cmd-more-menu">
               <div class="cmd-more-row">
                 <label class="hud-toggle" title="Hide reserved (RSVD) bitfields">
@@ -165,7 +164,7 @@
             <span>Anomalies</span>
           </label>
           <details class="cmd-more">
-            <summary class="btn" title="Trace View Options & Schema">View ▾</summary>
+            <summary class="btn btn-dropdown" title="Trace View Options & Schema">View</summary>
             <div class="cmd-more-menu">
               <div class="cmd-more-row">
                 <label class="hud-toggle" title="Skip unused/empty entries (e.g. 0xFF)">
@@ -221,7 +220,7 @@
             <button id="proto-next-entry" class="btn" title="Next Packet (↓)">▶</button>
           </div>
           <details class="cmd-more">
-            <summary class="btn" title="Diagram View Options & Schema">View ▾</summary>
+            <summary class="btn btn-dropdown" title="Diagram View Options & Schema">View</summary>
             <div class="cmd-more-menu">
               <div class="cmd-more-row">
                 <label class="hud-toggle" title="Hide Reserved fields in diagram">
@@ -268,7 +267,7 @@
               <button id="btn-jump-back" class="btn hidden" title="Return to previous tab (Alt+←)">↩ Back</button>
               <span id="page-indicator" class="hud-mono" title="Visible byte range">0x00000000</span>
               <details class="cmd-more">
-                <summary class="btn" title="Hex layout options">View ▾</summary>
+                <summary class="btn btn-dropdown" title="Hex layout options">View</summary>
                 <div class="cmd-more-menu">
                   <div class="cmd-more-row">
                     <label>Bytes/Row:</label>
@@ -369,13 +368,6 @@
           </aside>
         </div>
 
-        <div id="hex-context-menu" class="hex-context-menu hidden" role="menu">
-          <button class="hex-ctx-item" data-hex-act="copy"><span id="hex-ctx-copy-label">Copy Hex</span><span class="hex-ctx-key">Ctrl+C</span></button>
-          <button class="hex-ctx-item" data-hex-act="paste"><span>Paste</span><span class="hex-ctx-key">Ctrl+V</span></button>
-          <div class="hex-ctx-sep"></div>
-          <button class="hex-ctx-item" data-hex-act="delete"><span>Delete</span><span class="hex-ctx-key">Del</span></button>
-        </div>
-
         <details class="term-box hex-hashes-box">
           <summary class="term-box-hdr">File Hashes</summary>
           <div id="hash-box"></div>
@@ -383,6 +375,13 @@
       </div>
     </section>
   </main>
+
+  <div id="hex-context-menu" class="hex-context-menu hidden" role="menu">
+    <button class="hex-ctx-item" data-hex-act="copy"><span id="hex-ctx-copy-label">Copy Hex</span><span class="hex-ctx-key">Ctrl+C</span></button>
+    <button class="hex-ctx-item" data-hex-act="paste"><span>Paste</span><span class="hex-ctx-key">Ctrl+V</span></button>
+    <div class="hex-ctx-sep"></div>
+    <button class="hex-ctx-item" data-hex-act="delete"><span>Delete</span><span class="hex-ctx-key">Del</span></button>
+  </div>
 
   <div id="paste-hex-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paste-hex-title">
     <div class="modal-card">
@@ -399,7 +398,8 @@
       <p id="paste-hex-hint" class="hint" style="margin:0 0 8px 0;">Supports space-separated bytes, <code>0x</code> words, Intel HEX, or offset-prefixed hex dumps. All 5 tabs will parse the loaded bytes.</p>
       <textarea id="paste-hex-textarea" class="paste-hex-textarea" rows="8" placeholder="e.g. 48 65 6C 6C 6F 20 57 6F 72 6C 64&#10;or 0x0000: DE AD BE EF 01 02 03 04"></textarea>
       <div class="modal-ftr">
-        <span id="paste-hex-error" class="hint" style="color:var(--vscode-errorForeground);margin-right:auto;"></span>
+        <span id="paste-hex-count" class="hint" style="margin-right:auto;"></span>
+        <span id="paste-hex-error" class="hint" style="color:var(--vscode-errorForeground);"></span>
         <button id="btn-paste-hex-cancel" class="btn">Cancel</button>
         <button id="btn-paste-hex-load" class="btn btn-primary">Load &amp; Parse (Ctrl+Enter)</button>
       </div>
