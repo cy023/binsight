@@ -9,7 +9,6 @@ const {
   savePatchedBinary
 } = require('./binaryIo');
 const {
-  computeFileHashes,
   searchFilePattern,
   analyzeByteStats,
   scanBaselineDiffs
@@ -20,66 +19,48 @@ const {
   walkWorkspaceFiles,
   loadSchemaFromFile,
   getUserSchemaDirs,
+  mergeSchemasByPrecedence,
   discoverWorkspaceConfigs,
-  hydrateLayoutFromFile,
   matchBestConfigForFile
 } = require('./configDiscovery');
+const {validateBinsightSchema} = require('./schemaValidator');
 
 /**
- * Perform fast initial analysis and smartly hydrate the matching mode (Registers, Struct View, Record Trace, or
- * Protocol Analyze)
+ * Perform fast initial analysis and hydrate the matching mode (Registers, Struct View, Record Trace, Protocol Analyze,
+ * or Hex Editor).
  */
 async function analyzeFile(filePath, extraSearchDirs = []) {
   const binPath = resolveBinaryPath(filePath);
   const stats = fs.statSync(binPath);
   const initialHexChunk = readFileChunk(binPath, 0, DEFAULT_HEX_PAGE_SIZE);
-  const hashes = await computeFileHashes(binPath, stats.size);
 
   const searchRoots = [path.dirname(filePath), path.dirname(path.dirname(filePath)), ...extraSearchDirs];
-  const {discoveredSchemas, discoveredLayouts} = discoverWorkspaceConfigs(searchRoots);
+  const {discoveredSchemas, loadErrors, warnings} = discoverWorkspaceConfigs(searchRoots);
 
-  const allSchemas = [...discoveredSchemas, ...getBuiltinSchemas()];
-  const {matchedLayout, matchedSchema} = matchBestConfigForFile(filePath, allSchemas, discoveredLayouts);
+  const allSchemas = mergeSchemasByPrecedence(discoveredSchemas, getBuiltinSchemas());
+  const {matchedSchema} = matchBestConfigForFile(filePath, allSchemas);
 
-  let initialSegments = [];
-  let activeLayoutFileName = null;
   let initialRepeatResult = null;
   let initialProtocolResult = null;
-  const activeMode = matchedLayout ? 'registers' : matchedSchema ? matchedSchema.mode : 'hex-editor';
+  const activeMode = matchedSchema ? matchedSchema.mode : 'hex-editor';
 
-  if (matchedLayout && matchedLayout.filePath) {
-    try {
-      const hydrated = hydrateLayoutFromFile(matchedLayout.filePath, filePath, null);
-      for (const extra of hydrated.extraSchemas) {
-        if (!allSchemas.some((s) => s.id === extra.id)) {
-          allSchemas.unshift(extra);
-        }
-      }
-      initialSegments = hydrated.hydratedSegments;
-      activeLayoutFileName = matchedLayout.fileName;
-    } catch (_) {
-    }
+  const chosenSchema = matchedSchema || allSchemas[0];
+  if (chosenSchema && chosenSchema.mode === 'record-trace') {
+    initialRepeatResult = queryRepeatEntries(filePath, chosenSchema, {page: 0, pageSize: 100});
+  } else if (chosenSchema && chosenSchema.mode === 'protocol-analyze') {
+    initialProtocolResult = scanProtocolPackets(filePath, chosenSchema, {});
   }
 
-  if (initialSegments.length === 0) {
-    const chosenSchema = matchedSchema || allSchemas[0];
-    if (chosenSchema && chosenSchema.mode === 'record-trace') {
-      initialRepeatResult = queryRepeatEntries(filePath, chosenSchema, {page: 0, pageSize: 100});
-    } else if (chosenSchema && chosenSchema.mode === 'protocol-analyze') {
-      initialProtocolResult = scanProtocolPackets(filePath, chosenSchema, {});
-    }
-
-    const slice = readFileChunk(filePath, 0, chosenSchema ? chosenSchema.byteSpan : 64);
-    initialSegments = [{
-      label: chosenSchema ? chosenSchema.name.replace(/\s*\(.*\)$/, '') : 'SEG_0',
-      startOffset: 0,
-      hwBaseAddress: chosenSchema ? chosenSchema.baseAddress || 0 : 0,
-      schemaId: chosenSchema ? chosenSchema.id : 'empty',
-      endianness: chosenSchema ? chosenSchema.endianness || 'little' : 'little',
-      bytes: slice.bytes,
-      baselineBytes: null
-    }];
-  }
+  const slice = readFileChunk(filePath, 0, chosenSchema ? chosenSchema.byteSpan : 64);
+  const initialSegments = [{
+    label: chosenSchema ? chosenSchema.name.replace(/\s*\(.*\)$/, '') : 'SEG_0',
+    startOffset: 0,
+    hwBaseAddress: chosenSchema ? chosenSchema.baseAddress || 0 : 0,
+    schemaId: chosenSchema ? chosenSchema.id : 'empty',
+    endianness: chosenSchema ? chosenSchema.endianness || 'little' : 'little',
+    bytes: slice.bytes,
+    baselineBytes: null
+  }];
 
   return {
     fileName: path.basename(filePath),
@@ -87,10 +68,9 @@ async function analyzeFile(filePath, extraSearchDirs = []) {
     fileSize: stats.size,
     formattedSize: formatBytes(stats.size),
     modifiedTime: stats.mtime.toISOString(),
-    hashes,
     schemas: allSchemas,
-    layouts: discoveredLayouts,
-    activeLayoutFileName,
+    schemaLoadErrors: loadErrors,
+    schemaWarnings: warnings,
     initialMode: activeMode,
     initialSchemaId: matchedSchema ? matchedSchema.id : initialSegments[0]?.schemaId,
     initialSegments,
@@ -111,9 +91,10 @@ module.exports = {
   scanProtocolPackets,
   discoverWorkspaceConfigs,
   getUserSchemaDirs,
+  mergeSchemasByPrecedence,
   walkWorkspaceFiles,
   loadSchemaFromFile,
-  hydrateLayoutFromFile,
+  validateBinsightSchema,
   formatBytes,
   DEFAULT_HEX_PAGE_SIZE
 };

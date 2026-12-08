@@ -180,11 +180,7 @@
     "jsonValidation": [
       {
         "fileMatch": "*.binsight.json",
-        "url": "./schemas/binsight-regmap.schema.json"
-      },
-      {
-        "fileMatch": "*.binsight-layout.json",
-        "url": "./schemas/binsight-layout.schema.json"
+        "url": "./schemas/binsight.schema.json"
       }
     ]
   },
@@ -192,8 +188,6 @@
     "test": "node scripts/test-analyzer.js && node scripts/test-webview.js",
     "verify": "python3 scripts/verify-all.py",
     "format": "clang-format -i src/core/*.js src/cli/*.js src/vscode/*.js media/*.js media/core/*.js media/modes/*.js media/modes/hex/*.js media/modes/protocol/*.js media/modes/registers/*.js scripts/test-analyzer.js scripts/test-webview.js scripts/generate-samples.js",
-    "mcp": "node src/cli/mcpServer.js",
-    "cli": "node src/cli/cli.js",
     "package": "python3 scripts/vsix.py package",
     "install": "python3 scripts/vsix.py install",
     "package:cli": "python3 scripts/cli-pkg.py package",

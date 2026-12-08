@@ -48,11 +48,6 @@
               <button id="ui-zoom-plus" type="button" class="hud-zoom-step" title="Zoom In (Ctrl+=)">+</button>
             </div>
           </div>
-          <div class="hex-ctx-sep"></div>
-          <button id="btn-shortcuts-menu" class="hud-menu-item btn" title="Show Keyboard Shortcuts (?)">
-            <span>Keyboard Shortcuts</span>
-            <span class="hex-ctx-key">?</span>
-          </button>
         </div>
       </details>
     </div>
@@ -64,23 +59,6 @@
       <div class="cmd-strip">
         <div class="cmd-group">
           <button id="btn-add-segment" class="btn btn-primary">+ Segment</button>
-
-          <details class="cmd-more">
-            <summary class="btn btn-dropdown" title="Layout Profiles & Export">Tools</summary>
-            <div class="cmd-more-menu">
-              <div class="cmd-more-row">
-                <label>Layout:</label>
-                <select id="layout-select" title="Apply a multi-segment Layout Profile">
-                  <option value="">Layout Profile...</option>
-                </select>
-                <button id="btn-load-layout-file" class="btn" title="Open *.binsight-layout.json from disk">Open</button>
-                <button id="btn-save-layout-file" class="btn" title="Save current segments to *.binsight-layout.json">Save</button>
-              </div>
-              <div class="cmd-more-row">
-                <button id="btn-export-report" class="btn" title="Export decoded register report (.txt)">Export .txt</button>
-              </div>
-            </div>
-          </details>
 
           <details class="cmd-more">
             <summary class="btn btn-dropdown" title="Register View Options">View</summary>
@@ -367,11 +345,6 @@
             </div>
           </aside>
         </div>
-
-        <details class="term-box hex-hashes-box">
-          <summary class="term-box-hdr">File Hashes</summary>
-          <div id="hash-box"></div>
-        </details>
       </div>
     </section>
   </main>

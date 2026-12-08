@@ -1,9 +1,7 @@
 (function(B) {
 const {
   vscode,
-  report,
   schemas,
-  discoveredLayouts,
   defaultSchema,
   getSchemaById,
   parseAddressInput,
@@ -22,9 +20,7 @@ const {
   getModifiedSegmentCount,
   parseUserBigIntWithWidth,
   updateTopStatusBar,
-  populateLayoutSelect,
   requestSegmentSlice,
-  buildRegisterReport,
   renderSegmentNavBar,
   renderAllSegments
 } = registersInternal;
@@ -35,7 +31,6 @@ const chkShowBitGrid = document.getElementById('chk-show-bitgrid');
 const chkPinnedOnly = document.getElementById('chk-pinned-only');
 const diffFilterSelect = document.getElementById('diff-filter-select');
 const regSearchInput = document.getElementById('reg-search');
-const layoutSelect = document.getElementById('layout-select');
 const segsContainer = document.getElementById('segments-container');
 
 function bindToolbarEvents() {
@@ -99,34 +94,6 @@ function bindToolbarEvents() {
     renderAllSegments();
   });
 
-  layoutSelect.addEventListener('change', () => {
-    const idx = layoutSelect.value;
-    if (idx === '') return;
-    const chosen = discoveredLayouts[Number(idx)];
-    if (chosen && chosen.filePath) {
-      vscode.postMessage({type: 'applyDiscoveredLayout', layoutFilePath: chosen.filePath});
-    }
-  });
-
-  document.getElementById('btn-load-layout-file').addEventListener('click', () => {
-    vscode.postMessage({type: 'loadLayoutProfileFromFile'});
-  });
-
-  document.getElementById('btn-save-layout-file').addEventListener('click', () => {
-    const segExport = state.segments.map((s) => {
-      const sch = getSchemaById(s.schemaId);
-      return {
-        label: s.label,
-        startOffset: s.startOffset,
-        hwBaseAddress: s.hwBaseAddress,
-        schemaId: s.schemaId,
-        schemaFilePath: sch ? sch.filePath : null,
-        endianness: s.endianness
-      };
-    });
-    vscode.postMessage({type: 'saveLayoutProfile', name: `${report.fileName} Multi-IP Layout`, segments: segExport});
-  });
-
   document.getElementById('reg-banner-revert')?.addEventListener('click', () => {
     for (const seg of state.segments) {
       seg.workingBytes = seg.originalBytes.slice();
@@ -139,10 +106,6 @@ function bindToolbarEvents() {
     const patches =
         state.segments.map((seg) => ({label: seg.label, startOffset: seg.startOffset, bytes: seg.workingBytes}));
     vscode.postMessage({type: 'savePatchedBinaryAsNew', patches});
-  });
-
-  document.getElementById('btn-export-report').addEventListener('click', () => {
-    vscode.postMessage({type: 'saveRegisterReport', content: buildRegisterReport()});
   });
 
   document.getElementById('segment-nav-bar').addEventListener('click', (e) => {
@@ -345,7 +308,6 @@ B.modes.registers = {
       regSearchInput.value = ui.regSearch;
       state.searchFilter = ui.regSearch.trim().toLowerCase();
     }
-    populateLayoutSelect();
     updateTopStatusBar();
   },
   onActivate() {
@@ -439,12 +401,6 @@ B.modes.registers = {
       }
       renderAllSegments();
       return false;
-    }
-    if (msg.type === 'layoutProfileHydrated' && Array.isArray(msg.hydratedSegments)) {
-      state.segments = msg.hydratedSegments.map((hs) => makeSegment(hs));
-      updateTopStatusBar();
-      renderAllSegments();
-      return true;
     }
     return false;
   },

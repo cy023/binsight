@@ -6,7 +6,7 @@ const TOOLS = [
   {
     name: 'binsight_diagnose',
     description:
-        'Automatically detect schema/layout, decode registers/structs/traces/protocols, flag anomalies, and compute byte stats for a binary or hex file.',
+        'Automatically detect schema, decode registers/structs/traces/protocols, flag anomalies, and compute byte stats for a binary or hex file.',
     inputSchema: {
       type: 'object',
       properties: {

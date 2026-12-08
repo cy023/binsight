@@ -125,22 +125,6 @@
   font-size: 10.5px;
 }
 
-.size-large .proto-spec-grid {
-  width: 100%;
-}
-
-.size-large .proto-word-row {
-  min-height: 40px;
-}
-
-.size-large .proto-fld-name {
-  font-size: 12.5px;
-}
-
-.size-large .proto-fld-val {
-  font-size: 12px;
-}
-
 .proto-ruler-row {
   display: grid;
   grid-template-columns: 48px repeat(4, 1fr);

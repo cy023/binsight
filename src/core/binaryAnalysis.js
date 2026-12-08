@@ -1,39 +1,5 @@
 const fs = require('fs');
-const crypto = require('crypto');
-const {resolveBinaryPath, formatBytes, getEffectiveSize, readDiskWithOverlay} = require('./binaryIo');
-
-const MAX_HASH_SIZE = 64 * 1024 * 1024;  // 64 MB threshold for automatic full-file hashing
-
-/**
- * Calculate MD5, SHA-1, SHA-256 hashes of a file using streams
- */
-function computeFileHashes(filePath, fileSize) {
-  return new Promise((resolve, reject) => {
-    if (fileSize > MAX_HASH_SIZE) {
-      resolve({
-        skipped: true,
-        reason: `File size (${formatBytes(fileSize)}) exceeds ${
-            formatBytes(MAX_HASH_SIZE)}. Full-file hashing is skipped for instant loading.`
-      });
-      return;
-    }
-
-    const md5 = crypto.createHash('md5');
-    const sha1 = crypto.createHash('sha1');
-    const sha256 = crypto.createHash('sha256');
-
-    const stream = fs.createReadStream(filePath);
-    stream.on('data', (chunk) => {
-      md5.update(chunk);
-      sha1.update(chunk);
-      sha256.update(chunk);
-    });
-    stream.on('end', () => {
-      resolve({skipped: false, md5: md5.digest('hex'), sha1: sha1.digest('hex'), sha256: sha256.digest('hex')});
-    });
-    stream.on('error', (err) => reject(err));
-  });
-}
+const {resolveBinaryPath, getEffectiveSize, readDiskWithOverlay} = require('./binaryIo');
 
 /**
  * Parse a search query into { bytes: Buffer, mask: Buffer | null, nocase: boolean }.
@@ -387,8 +353,6 @@ function scanBaselineDiffs(targetFilePath, baselineFilePath, maxRegions = 2000, 
 }
 
 module.exports = {
-  computeFileHashes,
-  parseSearchNeedle,
   searchFilePattern,
   analyzeByteStats,
   scanBaselineDiffs

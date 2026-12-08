@@ -10,26 +10,12 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_SAMPLE_DIR = path.join(ROOT, 'samples');
 
-function generateAllSamples(targetDir = DEFAULT_SAMPLE_DIR, schemaBaseDir = path.join(ROOT, 'schemas')) {
+function generateAllSamples(targetDir = DEFAULT_SAMPLE_DIR) {
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, {recursive: true});
   }
-  const relSchemas = path.relative(targetDir, schemaBaseDir).replace(/\\/g, '/');
 
-  // MODE 4: Register Map Multi-IP SoC Crash vs Golden
-  const goldenBuf = Buffer.alloc(4096, 0);
-  const crashBuf = Buffer.alloc(4096, 0);
-  goldenBuf.writeUInt32LE(0x00180533, 0x0000);
-  goldenBuf.writeUInt32LE(0x0410fc43, 0x0004);
-  crashBuf.writeUInt32LE(0x80180537, 0x0000);
-  crashBuf.writeUInt32LE(0x084cfcfb, 0x0004);
-
-  goldenBuf.writeUInt32LE(0xfa288009, 0x0100);
-  crashBuf.writeUInt32LE(0xfa288009, 0x0100);
-  goldenBuf.writeUInt32LE(0xfa288009, 0x0140);
-  crashBuf.writeUInt32LE(0xec104019, 0x0140);
-  crashBuf.writeUInt32LE(0x0005001f, 0x0144);
-
+  // MODE 4: Single-IP 4-Channel DMA Engine Registers (Crash vs Golden)
   function populateDmaBlock(buf, baseOff, ch2Fault = false) {
     buf.writeUInt32LE(0x00000043, baseOff + 0x00);
     buf.writeUInt32LE(0x00000003, baseOff + 0x04);
@@ -44,59 +30,12 @@ function generateAllSamples(targetDir = DEFAULT_SAMPLE_DIR, schemaBaseDir = path
       buf.writeUInt32LE(isFaultCh ? (256 << 16) | 0x07 : 0x03, cOff + 0x0c);
     }
   }
-  populateDmaBlock(goldenBuf, 0x0200, false);
-  populateDmaBlock(crashBuf, 0x0200, true);
-  fs.writeFileSync(path.join(targetDir, 'reg-soc-golden.bin'), goldenBuf);
-  fs.writeFileSync(path.join(targetDir, 'reg-soc-crash.bin'), crashBuf);
-
-  const socLayout = {
-    $schema: `${relSchemas}/binsight-layout.schema.json`,
-    name: 'SoC Multi-IP Crash Dump Layout (4 Segments)',
-    segments: [
-      {
-        label: 'SYS_CTRL_MAIN',
-        startOffset: '0x0000',
-        hwBaseAddress: '0x40000000',
-        schema: `${relSchemas}/reg-sys-ctrl.binsight.json`,
-        endianness: 'little'
-      },
-      {
-        label: 'PCIE_PHY_LANE0',
-        startOffset: '0x0100',
-        hwBaseAddress: '0x40010000',
-        schema: `${relSchemas}/reg-pcie-phy.binsight.json`,
-        endianness: 'little'
-      },
-      {
-        label: 'PCIE_PHY_LANE1',
-        startOffset: '0x0140',
-        hwBaseAddress: '0x40011000',
-        schema: `${relSchemas}/reg-pcie-phy.binsight.json`,
-        endianness: 'little'
-      },
-      {
-        label: 'DMA_ENGINE_0',
-        startOffset: '0x0200',
-        hwBaseAddress: '0x40020000',
-        schema: `${relSchemas}/reg-dma-engine.binsight.json`,
-        endianness: 'little'
-      }
-    ]
-  };
-  fs.writeFileSync(path.join(targetDir, 'reg-soc.binsight-layout.json'), JSON.stringify(socLayout, null, 2), 'utf8');
-
-  // MODE 1: Struct View (struct-fw-header.bin)
-  const fwBuf = Buffer.alloc(64, 0);
-  fwBuf.write('FWIM', 0x00, 'ascii');
-  fwBuf.writeUInt16LE(0x0201, 0x04);
-  fwBuf.writeUInt16LE(0x0003, 0x06);
-  fwBuf.writeUInt32LE(0x20000000, 0x08);
-  fwBuf.writeUInt32LE(0x20000400, 0x0c);
-  fwBuf.writeUInt32LE(131072, 0x10);
-  fwBuf.writeUInt32LE(1763310000, 0x14);
-  fwBuf.writeUInt32LE(0xdeadbeef, 0x18);
-  fwBuf.write('RC1_PROD', 0x1c, 'ascii');
-  fs.writeFileSync(path.join(targetDir, 'struct-fw-header.bin'), fwBuf);
+  const dmaGolden = Buffer.alloc(128, 0);
+  const dmaCrash = Buffer.alloc(128, 0);
+  populateDmaBlock(dmaGolden, 0x00, false);
+  populateDmaBlock(dmaCrash, 0x00, true);
+  fs.writeFileSync(path.join(targetDir, 'reg-dma-golden.bin'), dmaGolden);
+  fs.writeFileSync(path.join(targetDir, 'reg-dma-engine.bin'), dmaCrash);
 
   // MODE 2: Record Trace — 72B Entries inside 8KB Blocks (56B Padding/blk)
   const blockSize = 8192;

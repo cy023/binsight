@@ -247,6 +247,21 @@ function computeFieldRepresentations(uValBig, bf, endian) {
 function decodeEntryFieldValue(byteArr, field, endian) {
   const size = field.size || 4;
   const effEndian = field.endianness || endian;
+  if (field.type === 'utf16be' || field.type === 'utf16le') {
+    const slice = Array.from(byteArr.slice(field.offset, field.offset + size));
+    let str = '';
+    for (let i = 0; i + 1 < slice.length; i += 2) {
+      const code = field.type === 'utf16be' ? ((slice[i] & 0xff) << 8) | (slice[i + 1] & 0xff) :
+                                              ((slice[i + 1] & 0xff) << 8) | (slice[i] & 0xff);
+      if (code === 0) break;
+      str += code >= 32 && code <= 126 ? String.fromCharCode(code) : '.';
+    }
+    return {
+      hex: '0x' + slice.slice(0, 8).map((b) => (b & 0xff).toString(16).toUpperCase().padStart(2, '0')).join('') +
+          (slice.length > 8 ? '...' : ''),
+      decoded: `"${str}"`
+    };
+  }
   if (field.type === 'ascii') {
     const slice = Array.from(byteArr.slice(field.offset, field.offset + size));
     return {
@@ -271,6 +286,222 @@ function decodeEntryFieldValue(byteArr, field, endian) {
   };
 }
 
+/**
+ * CSP-safe boolean/arithmetic rule expression parser & evaluator over field variables.
+ * Supports: ||, &&, |, ^, &, ==, !=, <, <=, >, >=, <<, >>, +, -, *, /, %, unary !/+/-/~, (),
+ * hex (0x...), binary (0b...), decimal numbers, and field identifiers.
+ * Bitwise operators use BigInt to avoid 32-bit overflow.
+ */
+function tokenizeRuleExpr(src) {
+  const tokens = [];
+  const identifiers = [];
+  const seenIds = new Set();
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    const two = src.slice(i, i + 2);
+    if (two === '&&' || two === '||' || two === '==' || two === '!=' || two === '<=' || two === '>=' ||
+        two === '<<' || two === '>>') {
+      tokens.push({t: 'op', v: two});
+      i += 2;
+      continue;
+    }
+    if ('+-*/%&^|<>!~()'.includes(ch)) {
+      tokens.push({t: ch === '(' || ch === ')' ? ch : 'op', v: ch});
+      i++;
+      continue;
+    }
+    const numMatch = src.slice(i).match(/^(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\d+(?:\.\d+)?|\.\d+)/);
+    if (numMatch) {
+      const raw = numMatch[0];
+      let val;
+      if (/^0x/i.test(raw)) val = parseInt(raw, 16);
+      else if (/^0b/i.test(raw)) val = parseInt(raw.slice(2), 2);
+      else val = parseFloat(raw);
+      tokens.push({t: 'num', v: val});
+      i += raw.length;
+      continue;
+    }
+    const idMatch = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+    if (idMatch) {
+      const name = idMatch[0];
+      if (name === 'true' || name === 'false') {
+        tokens.push({t: 'num', v: name === 'true' ? 1 : 0});
+      } else {
+        tokens.push({t: 'id', v: name});
+        if (!seenIds.has(name)) {
+          seenIds.add(name);
+          identifiers.push(name);
+        }
+      }
+      i += name.length;
+      continue;
+    }
+    return {ok: false, error: `Unexpected "${ch}"`};
+  }
+  return {ok: true, tokens, identifiers};
+}
+
+function runRuleExpr(exprStr, vars, dryRun = false) {
+  const src = String(exprStr || '').trim();
+  if (!src) return {ok: false, error: 'Empty rule expression'};
+  const lex = tokenizeRuleExpr(src);
+  if (!lex.ok) return lex;
+  const {tokens, identifiers} = lex;
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const eat = () => tokens[pos++];
+  const toBitInt = (v) => BigInt(Math.trunc(Number.isFinite(v) ? v : 0));
+
+  function parseLogOr() {
+    let left = parseLogAnd();
+    while (peek()?.t === 'op' && peek().v === '||') {
+      eat();
+      const right = parseLogAnd();
+      left = (Boolean(left) || Boolean(right)) ? 1 : 0;
+    }
+    return left;
+  }
+  function parseLogAnd() {
+    let left = parseBitOr();
+    while (peek()?.t === 'op' && peek().v === '&&') {
+      eat();
+      const right = parseBitOr();
+      left = (Boolean(left) && Boolean(right)) ? 1 : 0;
+    }
+    return left;
+  }
+  function parseBitOr() {
+    let left = parseBitXor();
+    while (peek()?.t === 'op' && peek().v === '|') {
+      eat();
+      left = Number(toBitInt(left) | toBitInt(parseBitXor()));
+    }
+    return left;
+  }
+  function parseBitXor() {
+    let left = parseBitAnd();
+    while (peek()?.t === 'op' && peek().v === '^') {
+      eat();
+      left = Number(toBitInt(left) ^ toBitInt(parseBitAnd()));
+    }
+    return left;
+  }
+  function parseBitAnd() {
+    let left = parseEq();
+    while (peek()?.t === 'op' && peek().v === '&') {
+      eat();
+      left = Number(toBitInt(left) & toBitInt(parseEq()));
+    }
+    return left;
+  }
+  function parseEq() {
+    let left = parseRel();
+    while (peek()?.t === 'op' && (peek().v === '==' || peek().v === '!=')) {
+      const op = eat().v;
+      const right = parseRel();
+      left = (op === '==' ? left === right : left !== right) ? 1 : 0;
+    }
+    return left;
+  }
+  function parseRel() {
+    let left = parseShift();
+    while (peek()?.t === 'op' && (peek().v === '<' || peek().v === '<=' || peek().v === '>' || peek().v === '>=')) {
+      const op = eat().v;
+      const right = parseShift();
+      const hit = op === '<' ? left < right : op === '<=' ? left <= right : op === '>' ? left > right : left >= right;
+      left = hit ? 1 : 0;
+    }
+    return left;
+  }
+  function parseShift() {
+    let left = parseAdd();
+    while (peek()?.t === 'op' && (peek().v === '<<' || peek().v === '>>')) {
+      const op = eat().v;
+      const right = toBitInt(parseAdd());
+      if (right < 0n || right > 64n) throw new Error('Shift out of range');
+      left = Number(op === '<<' ? (toBitInt(left) << right) : (toBitInt(left) >> right));
+    }
+    return left;
+  }
+  function parseAdd() {
+    let left = parseMul();
+    while (peek()?.t === 'op' && (peek().v === '+' || peek().v === '-')) {
+      const op = eat().v;
+      const right = parseMul();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+  function parseMul() {
+    let left = parseUnary();
+    while (peek()?.t === 'op' && (peek().v === '*' || peek().v === '/' || peek().v === '%')) {
+      const op = eat().v;
+      const right = parseUnary();
+      if ((op === '/' || op === '%') && right === 0) {
+        if (dryRun) {
+          left = 0;
+          continue;
+        }
+        throw new Error('Div by 0');
+      }
+      left = op === '*' ? left * right : op === '/' ? left / right : left % right;
+    }
+    return left;
+  }
+  function parseUnary() {
+    if (peek()?.t === 'op' && (peek().v === '+' || peek().v === '-' || peek().v === '~' || peek().v === '!')) {
+      const op = eat().v;
+      const v = parseUnary();
+      if (op === '+') return +v;
+      if (op === '-') return -v;
+      if (op === '!') return v ? 0 : 1;
+      return Number(~toBitInt(v));
+    }
+    if (peek()?.t === '(') {
+      eat();
+      const v = parseLogOr();
+      if (peek()?.t !== ')') throw new Error('Missing )');
+      eat();
+      return v;
+    }
+    if (peek()?.t === 'num') return eat().v;
+    if (peek()?.t === 'id') {
+      const name = eat().v;
+      if (dryRun) return 1;
+      if (!vars || !Object.prototype.hasOwnProperty.call(vars, name)) {
+        throw new Error(`Unknown field "${name}"`);
+      }
+      const rawVal = vars[name];
+      return typeof rawVal === 'bigint' ? Number(rawVal) : Number(rawVal);
+    }
+    throw new Error('Syntax error');
+  }
+
+  try {
+    const val = parseLogOr();
+    if (pos < tokens.length) return {ok: false, error: 'Trailing tokens'};
+    return {ok: true, value: Boolean(val), identifiers};
+  } catch (err) {
+    return {ok: false, error: err.message};
+  }
+}
+
+function parseRuleExprIdentifiers(exprStr) {
+  const res = runRuleExpr(exprStr, null, true);
+  return res.ok ? {ok: true, identifiers: res.identifiers} : {ok: false, error: res.error};
+}
+
+function evalRuleExpr(exprStr, vars) {
+  const res = runRuleExpr(exprStr, vars, false);
+  return res.ok ? {ok: true, value: res.value} : {ok: false, error: res.error};
+}
+
 const api = {
   readWordBigInt,
   extractBitfield,
@@ -279,6 +510,8 @@ const api = {
   decodeFloatFromBits,
   decodeAsciiFromBits,
   evalFieldExpr,
+  parseRuleExprIdentifiers,
+  evalRuleExpr,
   computeFieldRepresentations,
   decodeEntryFieldValue
 };

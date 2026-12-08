@@ -5,7 +5,7 @@
 ## Supported Parsing Modes
 
 1. **Hex Editor**
-   - Virtual-scrolling on-demand hex viewer (arbitrary `1–128` bytes per row) with **Find Hex / Text** (highlights all matches and distinguishes the active match), **`Go` offset & range syntax** (`0x100`, `+32`, `50%`, `0x100..0x1FF`, `0x100+64`), drag / `Shift+Click` selection, **Data Inspector** (`LE`/`BE`, 11 types, double-click inline edit), and collapsible SHA-256 / MD5 checksums.
+   - Virtual-scrolling on-demand hex viewer (arbitrary `1–128` bytes per row) with **Find Hex / Text** (highlights all matches and distinguishes the active match), **`Go` offset & range syntax** (`0x100`, `+32`, `50%`, `0x100..0x1FF`, `0x100+64`), drag / `Shift+Click` selection, and **Data Inspector** (`LE`/`BE`, 11 types, double-click inline edit).
    - Single-click **`Read-Only` / `Editing`** toggle (`Insert` key) with strict Read-Only protection, automatic Hex/ASCII column input switching, `Ctrl+V` paste overwrite, 200-step Undo/Redo, **Baseline `.bin` / `.hex` diff highlighting**, context-aware **Copy / Paste / Delete**, and **`Open in <Tab> ↗`** schema jump from `View`.
 2. **Struct View (`mode: "struct-view"`)**
    - Parses fixed binary headers or structs into a clean tabular member list with `LE`/`BE` toggle, **draggable persisted column widths**, and field-level Baseline diff.
@@ -16,7 +16,7 @@
    - Scans multi-packet streams (e.g., **UFS UPIU** with variable `Data Segment Length`) with pagination, `Packet #` stepper, packet type & `Anomalies` filtering, and anomaly jump bar (`◀ Err` / `Err ▶`).
    - Renders a centered, resizable **32-bit-wide JEDEC/RFC Specification Diagram** (`Byte +0..+3` / `Bit 31..0`) with field search and bidirectional Diagram ↔ Fields Table highlight sync.
 5. **Registers (`mode: "registers"`)**
-   - Multi-segment non-contiguous IP inspection with `*.binsight-layout.json` profiles.
+   - Multi-segment IP inspection (`+ Segment` to inspect multiple offsets/IPs side-by-side).
    - Dual addressing: **Hardware Base Address** (`HW 0x40000000`) + **File Offset** (`@0x0000`).
    - Supports `count`/`stride` arrays, repeating `groups` (e.g., `CH[0..3]`), LE/BE switching, `View` (`Hide RSVD`, `Bit Grid`), **Pin Registers** (`Pin` / `Pinned Only`), Reset/Baseline diffing, and single-click **`Read-Only` / `Editing`** toggle + Save As...
 
@@ -36,7 +36,7 @@
 
 ## VS Code Integration
 
-- **Activity Bar Sidebar (`[0x] Binsight`)**: Browse and open workspace binary/hex files, workspace `*.binsight*.json`, and **User Global Schemas** (`~/.config/binsight/schemas/`).
+- **Activity Bar Sidebar (`[0x] Binsight`)**: Browse and open workspace binary/hex files, workspace `*.binsight.json`, **User Global Schemas** (`~/.config/binsight/schemas/`), and any `Schema Errors`.
 - **Direct Binary & HEX Open**: Clicking any `.bin` / `.raw` / `.dat` / `.hex` file opens directly in Binsight (`CustomReadonlyEditorProvider`); use the compact status bar (`Binsight · <Mode>`) or `Binsight: Reopen as Text` to switch views quickly.
 - **5-Mode Schema Hot-Reload**: Clicking **`Edit JSON`** opens `*.binsight.json` in a side editor with offline IntelliSense; saving (`Ctrl+S`) broadcasts updates and hot-reloads across all 5 tabs.
 
@@ -75,7 +75,8 @@ binsight search samples/struct-telemetry.bin "TELM" --mode text
 binsight trace samples/trace-storage-72b-8k.bin --schema builtin-repeat-72b-8k --block 1 --hide-empty
 binsight protocol samples/protocol-ufs-upiu.bin --schema builtin-protocol-ufs-upiu --anomalies
 binsight diff samples/struct-telemetry.bin samples/struct-telemetry-modified.hex
-binsight schemas --show-dirs --pretty
+binsight schemas --show-dirs --verbose --pretty
+binsight schemas validate schemas/ --strict --pretty
 binsight mcp
 ```
 
@@ -93,14 +94,14 @@ Example MCP client configuration (stable across upgrades):
 
 ### Shared User Schemas (VS Code + CLI + MCP)
 
-Custom `*.binsight.json` and `*.binsight-layout.json` files placed in the following locations are automatically discovered across VS Code, CLI, and MCP (precedence: workspace > user global > built-in):
+Custom `*.binsight.json` files placed in the following locations are automatically discovered across VS Code, CLI, and MCP (precedence: workspace > user global > built-in):
 - `~/.config/binsight/schemas/` (or `$XDG_CONFIG_HOME/binsight/schemas`, `%APPDATA%\binsight\schemas` on Windows)
 - Any extra directories listed in `BINSIGHT_SCHEMA_PATH` (`:` delimited on POSIX, `;` on Windows)
 
 ## Verification & AI Continuation
 
 ```bash
-python3 scripts/verify-all.py      # Full verification: 19 backend/CLI/MCP/worker suites, Webview, VSIX & CLI packaging + E2E MCP smoke test
+python3 scripts/verify-all.py      # Full verification: 22 backend/CLI/MCP/validator/worker suites, Webview, VSIX & CLI packaging + E2E validate/MCP smoke test
 npm test                           # Backend/CLI/MCP + Webview frontend checks
 python3 scripts/vsix.py package    # Rebuild binsight-0.1.0.vsix
 python3 scripts/cli-pkg.py package # Rebuild binsight-cli-0.1.0.tgz

@@ -2,44 +2,21 @@
 const {
   getSchemaById,
   toHex,
-  readWordBigInt,
-  extractBitfield,
-  computeFieldRepresentations,
   decodeEntryFieldValue,
   updatePagination,
   renderRuleHitsBox,
   updateAnomalyBar,
   escapeHtml,
-  resolveProtocolPacketSpec
+  resolveProtocolPacketSpec,
+  resolvePayloadSchema,
+  renderProtocolWordGrid
 } = B;
 const {els, state, requestProtocolScan, saveProtocolState} = B.protoState;
-
-function resolvePayloadSchema(pkt, variant, sch) {
-  if (!variant?.payloadRef || !sch?.payloadSchemas) return null;
-  const ref = variant.payloadRef;
-  if (typeof ref === 'string') return sch.payloadSchemas[ref] || null;
-  if (ref.match && Array.isArray(pkt.headerBytes)) {
-    const mOff = ref.match.offset || 0;
-    const mVal = pkt.headerBytes[mOff];
-    if (Array.isArray(ref.match.values) && !ref.match.values.includes(mVal)) {
-      return ref.default ? sch.payloadSchemas[ref.default] || null : null;
-    }
-  }
-  if (ref.byByte && Array.isArray(pkt.headerBytes)) {
-    const bVal = pkt.headerBytes[ref.byByte.offset || 0];
-    if (bVal !== undefined) {
-      const hexKey = '0x' + bVal.toString(16).toUpperCase().padStart(2, '0');
-      const targetKey = (ref.byByte.map && ref.byByte.map[hexKey]) || ref.default;
-      if (targetKey) return sch.payloadSchemas[targetKey] || null;
-    }
-  }
-  return ref.default ? sch.payloadSchemas[ref.default] || null : null;
-}
 
 function renderPayloadSection(pkt, variant, sch) {
   if (!pkt.payloadBytes || pkt.payloadBytes.length === 0) return '';
   const payloadBaseOff = pkt.fileOffset + (pkt.headerSize || 32);
-  const ps = resolvePayloadSchema(pkt, variant, sch);
+  const ps = resolvePayloadSchema(pkt.headerBytes, variant, sch);
   const endian = ps?.endianness || sch.endianness || 'big';
 
   let structuredHtml = '';
@@ -50,24 +27,7 @@ function renderPayloadSection(pkt, variant, sch) {
             .map((f) => {
               const absOff = payloadBaseOff + f.offset;
               const offHex = toHex(absOff, 4);
-              let hexStr = '';
-              let decodedStr = '';
-              if (f.type === 'utf16be') {
-                const slice = pkt.payloadBytes.slice(f.offset, Math.min(pkt.payloadBytes.length, f.offset + (f.size || 64)));
-                let chars = '';
-                for (let i = 0; i + 1 < slice.length; i += 2) {
-                  const code = (slice[i] << 8) | slice[i + 1];
-                  if (code === 0) break;
-                  chars += String.fromCharCode(code);
-                }
-                hexStr = slice.slice(0, 8).map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ') +
-                    (slice.length > 8 ? ' ...' : '');
-                decodedStr = `"${chars}"`;
-              } else {
-                const res = decodeEntryFieldValue(pkt.payloadBytes, f, endian);
-                hexStr = res.hex;
-                decodedStr = res.decoded;
-              }
+              const {hex: hexStr, decoded: decodedStr} = decodeEntryFieldValue(pkt.payloadBytes, f, endian);
               return `
           <tr>
             <td class="bf-mono" style="color:var(--muted);">+0x${
@@ -136,69 +96,10 @@ function renderProtocolDiagram(pkt, sch) {
         <span class="hint">${escapeHtml(variant.description || '')}</span>
       </div>`;
 
-  const rulerHtml = `
-      <div class="proto-ruler-row">
-        <div style="padding:4px 2px;font-weight:600;">Byte</div>
-        <div class="proto-ruler-cell"><div>+0</div><div class="proto-bit-ticks"><span>31</span><span>24</span></div></div>
-        <div class="proto-ruler-cell"><div>+1</div><div class="proto-bit-ticks"><span>23</span><span>16</span></div></div>
-        <div class="proto-ruler-cell"><div>+2</div><div class="proto-bit-ticks"><span>15</span><span>8</span></div></div>
-        <div class="proto-ruler-cell"><div>+3</div><div class="proto-bit-ticks"><span>7</span><span>0</span></div></div>
-      </div>`;
-
   const fieldQ = els.fieldSearch ? els.fieldSearch.value.trim().toLowerCase() : '';
-  const allDecodedRows = [];
-  const wordRowsHtml =
-      activeRows
-          .map((r) => {
-            const rowByteOffset = r.row * 4;
-            const wordValBig = readWordBigInt(pkt.headerBytes, rowByteOffset, 4, sch.endianness || 'big');
-            const fields = (r.fields || []).slice().sort((a, b) => b.msb - a.msb);
-
-            const boxesHtml =
-                fields
-                    .map((f) => {
-                      const fValBig = extractBitfield(wordValBig, f.msb, f.lsb);
-                      const rep = computeFieldRepresentations(fValBig, f, sch.endianness || 'big');
-                      const span = f.msb - f.lsb + 1;
-                      const isActive =
-                          state.selectedProtoField && state.selectedProtoField.row === r.row &&
-                          state.selectedProtoField.msb === f.msb;
-                      const matchesSearch = !fieldQ || (f.name || '').toLowerCase().includes(fieldQ) ||
-                          (f.description || '').toLowerCase().includes(fieldQ);
-                      const searchCls = fieldQ ? (matchesSearch ? 'search-match' : 'search-dim') : '';
-
-                      allDecodedRows.push({row: r.row, byteOff: rowByteOffset, f, rep, matchesSearch});
-
-                      if (hideRsvd && f.reserved) {
-                        return `<div class="proto-field-box rsvd-box ${searchCls}" style="grid-column: span ${
-                            span};"><span class="proto-fld-name">—</span></div>`;
-                      }
-
-                      return `
-              <div class="proto-field-box ${f.reserved ? 'rsvd-box' : ''} ${isActive ? 'active' : ''} ${searchCls}"
-                   style="grid-column: span ${span};"
-                   data-proto-row="${r.row}" data-proto-msb="${f.msb}"
-                   title="${escapeHtml(f.name)} [${f.bits}] = ${escapeHtml(rep.hexStr)} — ${
-                          escapeHtml(f.description || '')}">
-                <span class="proto-fld-name">${escapeHtml(f.name)}</span>
-                ${
-                          rep.enumName ?
-                              `<span class="proto-fld-enum">${escapeHtml(rep.enumName)}</span>` :
-                              `<span class="proto-fld-val">${escapeHtml(rep.engineeredStr || rep.hexStr)}</span>`}
-              </div>`;
-                    })
-                    .join('');
-
-            return `
-          <div class="proto-word-row">
-            <div class="proto-row-offset">
-              <strong>+${rowByteOffset}</strong>
-              <span style="font-size:9.5px;">${toHex(rowByteOffset, 2)}</span>
-            </div>
-            ${boxesHtml}
-          </div>`;
-          })
-          .join('');
+  const {gridHtml, allDecoded: allDecodedRows} = renderProtocolWordGrid(
+      pkt.headerBytes, activeRows, sch.endianness || 'big',
+      {hideRsvd, fieldQ, selectedField: state.selectedProtoField, interactive: true});
 
   const detailRowsHtml =
       allDecodedRows.filter((item) => !(hideRsvd && item.f.reserved) && (!fieldQ || item.matchesSearch))
@@ -232,10 +133,7 @@ function renderProtocolDiagram(pkt, sch) {
   diagWrap.innerHTML = `
       ${headerHtml}
       ${renderRuleHitsBox(pkt.ruleHits)}
-      <div class="proto-spec-grid">
-        ${rulerHtml}
-        ${wordRowsHtml}
-      </div>
+      ${gridHtml}
       ${payloadHtml}
       ${detailsSectionHtml}`;
 }
@@ -285,9 +183,6 @@ function renderProtocolView() {
   const nextEntryBtn = document.getElementById('proto-next-entry');
   if (prevEntryBtn) prevEntryBtn.disabled = curGlobalMatchIdx <= 0;
   if (nextEntryBtn) nextEntryBtn.disabled = curGlobalMatchIdx + 1 >= totalMatched;
-
-  diagWrap.classList.remove('size-compact', 'size-normal', 'size-large');
-  diagWrap.classList.add('size-compact');
 
   const listRows = packets
                        .map((pkt, idx) => {
