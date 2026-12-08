@@ -2,7 +2,6 @@
 const vscode = acquireVsCodeApi();
 const report = window.__BINSIGHT_DATA__;
 const schemas = (report.schemas || []).slice();
-const discoveredLayouts = (report.layouts || []).slice();
 
 const defaultSchema = schemas[0] ||
     {id: 'empty', name: 'EMPTY', endianness: 'little', baseAddress: 0, byteSpan: 16, groups: [], registers: []};
@@ -60,8 +59,6 @@ function handleGlobalMessage(msg) {
   if (!msg || !msg.type) return;
   if (msg.type === 'schemasLoaded') {
     mergeSchemas(msg.schemas);
-  } else if (msg.type === 'layoutProfileHydrated') {
-    mergeSchemas(msg.extraSchemas);
   } else if (msg.type === 'baselineLoaded') {
     updateBaselineHud(msg.baselineFileName || 'Baseline');
   } else if (msg.type === 'baselineCleared') {
@@ -238,7 +235,6 @@ function toggleShortcutModal(forceOpen) {
   shortcutModal.classList.toggle('hidden', !open);
 }
 document.getElementById('btn-shortcuts')?.addEventListener('click', () => toggleShortcutModal(true));
-document.getElementById('btn-shortcuts-menu')?.addEventListener('click', () => toggleShortcutModal(true));
 document.getElementById('btn-shortcut-close')?.addEventListener('click', () => toggleShortcutModal(false));
 shortcutModal?.addEventListener('click', (e) => {
   if (e.target === shortcutModal) toggleShortcutModal(false);
@@ -371,7 +367,6 @@ const baseB = {
   vscode,
   report,
   schemas,
-  discoveredLayouts,
   defaultSchema,
   getSchemaById,
   SCHEMA_MODE_TARGETS,

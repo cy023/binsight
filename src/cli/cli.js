@@ -8,13 +8,14 @@ const KNOWN_SUBCOMMANDS = new Set(['diagnose', 'read', 'search', 'trace', 'proto
 const USAGE = `Binsight CLI & MCP Server v${pkg.version || '0.1.0'}
 
 Usage:
-  binsight diagnose <file> [--baseline <file>] [--max-anomalies <N>] [--flow] [--allow-plugins] [--pretty]
+  binsight diagnose <file> [--baseline <file>] [--max-anomalies <N>] [--flow] [--pretty]
   binsight read <file> [--offset <N|0x...>] [--length <N>] [--pretty]
   binsight search <file> <query> [--mode <hex|text|text-nocase|uint32le|uint32be|float32le>] [--offset <N|0x...>] [--all] [--prev] [--pretty]
   binsight trace <file> --schema <id|path> [--page <N>] [--page-size <N>] [--anomalies] [--type <val>] [--block <N>] [--hide-empty] [--pretty]
   binsight protocol <file> --schema <id|path> [--anomalies] [--type <val>] [--limit <N>] [--pretty]
   binsight diff <target> <baseline> [--max-regions <N>] [--pretty]
-  binsight schemas [--workspace <dir>] [--show-dirs] [--pretty]
+  binsight schemas [--workspace <dir>] [--show-dirs] [--verbose] [--pretty]
+  binsight schemas validate [path...] [--strict] [--workspace <dir>] [--pretty]
   binsight mcp                     Start stdio JSON-RPC MCP server
 
 Shorthand:
@@ -105,8 +106,7 @@ async function executeCliCommand(argv) {
       filePath,
       baselinePath: typeof flags.baseline === 'string' ? flags.baseline : null,
       maxAnomalies: flags['max-anomalies'],
-      includeFlow: Boolean(flags.flow),
-      allowPlugins: Boolean(flags['allow-plugins'])
+      includeFlow: Boolean(flags.flow)
     });
   } else if (cmd === 'read') {
     const filePath = positionals[0];
@@ -151,11 +151,25 @@ async function executeCliCommand(argv) {
     if (!targetPath || !baselinePath) throw new Error('diff requires <target> <baseline>');
     data = actions.diffBaseline({targetPath, baselinePath, maxRegions: flags['max-regions']});
   } else if (cmd === 'schemas') {
-    const schemas = actions.listSchemas({workspaceDir: typeof flags.workspace === 'string' ? flags.workspace : null});
-    data = flags['show-dirs'] ? {userSchemaDirs: actions.getUserSchemaDirs(true), schemas} : schemas;
+    if (positionals[0] === 'validate') {
+      data = actions.validateSchemas({
+        targets: positionals.slice(1),
+        workspaceDir: typeof flags.workspace === 'string' ? flags.workspace : null,
+        strict: Boolean(flags.strict)
+      });
+      return {type: 'json', data, pretty, exitCode: data.valid ? 0 : 1};
+    }
+    const wsDir = typeof flags.workspace === 'string' ? flags.workspace : null;
+    if (flags.verbose) {
+      const info = actions.listSchemas({workspaceDir: wsDir, verbose: true});
+      data = flags['show-dirs'] ? {userSchemaDirs: actions.getUserSchemaDirs(true), ...info} : info;
+    } else {
+      const schemas = actions.listSchemas({workspaceDir: wsDir});
+      data = flags['show-dirs'] ? {userSchemaDirs: actions.getUserSchemaDirs(true), schemas} : schemas;
+    }
   }
 
-  return {type: 'json', data, pretty};
+  return {type: 'json', data, pretty, exitCode: 0};
 }
 
 async function main() {
@@ -169,6 +183,9 @@ async function main() {
     return;
   }
   process.stdout.write((res.pretty ? JSON.stringify(res.data, null, 2) : JSON.stringify(res.data)) + '\n');
+  if (res.exitCode && res.exitCode !== 0) {
+    process.exit(res.exitCode);
+  }
 }
 
 if (require.main === module) {

@@ -350,29 +350,6 @@ function setInspectorVisible(visible) {
   if (visible) renderHexInspector();
 }
 
-function renderHashes() {
-  const hashBox = document.getElementById('hash-box');
-  if (!hashBox) return;
-  if (report.hashes.skipped) {
-    hashBox.innerHTML = `<p class="hint">${escapeHtml(report.hashes.reason)}</p>`;
-  } else {
-    const algos = [
-      {label: 'SHA256', val: report.hashes.sha256}, {label: 'SHA1', val: report.hashes.sha1},
-      {label: 'MD5', val: report.hashes.md5}
-    ];
-    hashBox.innerHTML = algos
-                            .map((a) => `
-        <div class="hash-row">
-          <span class="hash-algo">${a.label}</span>
-          <code class="hash-val" title="${a.val}">${a.val}</code>
-          <button class="btn copy-btn" data-copy="${a.val}">COPY</button>
-        </div>`).join('');
-    hashBox.querySelectorAll('.copy-btn').forEach((btn) => {
-      btn.addEventListener('click', () => copyWithFeedback(btn.dataset.copy, btn));
-    });
-  }
-}
-
 B.hexRender = {
   getVisibleRowCount,
   getMaxTopOffset,
@@ -384,7 +361,6 @@ B.hexRender = {
   renderHexChunk,
   selectHexByte,
   renderHexInspector,
-  setInspectorVisible,
-  renderHashes
+  setInspectorVisible
 };
 })(window.Binsight);

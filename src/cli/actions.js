@@ -6,7 +6,14 @@ const {searchFilePattern, scanBaselineDiffs} = require('../core/binaryAnalysis')
 const {queryRepeatEntries} = require('../core/recordTraceScanner');
 const {scanProtocolPackets} = require('../core/protocolScanner');
 const {getBuiltinSchemas} = require('../core/registerParser');
-const {discoverWorkspaceConfigs, getUserSchemaDirs, loadSchemaFromFile} = require('../core/configDiscovery');
+const {
+  discoverWorkspaceConfigs,
+  getUserSchemaDirs,
+  loadSchemaFromFile,
+  mergeSchemasByPrecedence,
+  walkWorkspaceFiles
+} = require('../core/configDiscovery');
+const {validateBinsightSchema} = require('../core/schemaValidator');
 
 /**
  * Parse a decimal or 0x-prefixed hex integer safely.
@@ -39,7 +46,7 @@ function resolveSchema(schemaId, filePath = null, workspaceDir = null) {
   }
 
   const {discoveredSchemas} = discoverWorkspaceConfigs(dirs);
-  const all = [...discoveredSchemas, ...getBuiltinSchemas()];
+  const all = mergeSchemasByPrecedence(discoveredSchemas, getBuiltinSchemas());
   const found =
       all.find((s) => s.id === rawId) || all.find((s) => s.filePath && path.basename(s.filePath) === rawId);
   if (!found) {
@@ -58,7 +65,6 @@ async function diagnose(args = {}) {
     baselinePath: args.baselinePath || null,
     maxAnomalies: args.maxAnomalies !== undefined ? parseIntArg(args.maxAnomalies, 25) : 25,
     includeFlow: Boolean(args.includeFlow),
-    allowPlugins: Boolean(args.allowPlugins),
     workspaceDirs: dirs
   });
 }
@@ -126,9 +132,9 @@ function diffBaseline(args = {}) {
 
 function listSchemas(args = {}) {
   const dirs = args.workspaceDir ? [path.resolve(args.workspaceDir)] : [];
-  const {discoveredSchemas} = discoverWorkspaceConfigs(dirs);
-  const builtins = getBuiltinSchemas().map((s) => ({...s, source: 'builtin'}));
-  return [...discoveredSchemas, ...builtins].map((s) => ({
+  const {discoveredSchemas, loadErrors, warnings} = discoverWorkspaceConfigs(dirs);
+  const all = mergeSchemasByPrecedence(discoveredSchemas, getBuiltinSchemas());
+  const schemas = all.map((s) => ({
     id: s.id,
     name: s.name,
     mode: s.mode,
@@ -136,6 +142,96 @@ function listSchemas(args = {}) {
     ...(s.filePath ? {filePath: s.filePath} : {}),
     description: s.description || ''
   }));
+  if (args.verbose) {
+    return {schemas, loadErrors, warnings};
+  }
+  return schemas;
+}
+
+function validateSchemas(args = {}) {
+  const strict = Boolean(args.strict);
+  const targets = Array.isArray(args.targets) ? args.targets.filter(Boolean) : [];
+  const fileList = [];
+  const seen = new Set();
+
+  const addFile = (fp) => {
+    const abs = path.resolve(fp);
+    if (seen.has(abs)) return;
+    seen.add(abs);
+    if (abs.endsWith('.binsight.json')) {
+      fileList.push(abs);
+    }
+  };
+
+  if (targets.length > 0) {
+    for (const t of targets) {
+      const abs = path.resolve(t);
+      if (!fs.existsSync(abs)) {
+        fileList.push(abs); // will report missing file cleanly below
+        continue;
+      }
+      const st = fs.statSync(abs);
+      if (st.isDirectory()) {
+        walkWorkspaceFiles([abs], 5, (real, name) => {
+          if (name.endsWith('.binsight.json')) addFile(real);
+        });
+      } else {
+        addFile(abs);
+      }
+    }
+  } else {
+    const searchDirs = [];
+    if (args.workspaceDir) searchDirs.push(path.resolve(args.workspaceDir));
+    searchDirs.push(...getUserSchemaDirs(false));
+    searchDirs.push(path.resolve(__dirname, '..', '..', 'schemas'));
+    walkWorkspaceFiles(searchDirs, 3, (real, name) => {
+      if (name.endsWith('.binsight.json')) addFile(real);
+    });
+  }
+
+  const results = [];
+  let errorCount = 0;
+  let warningCount = 0;
+
+  for (const fp of fileList) {
+    const kind = 'schema';
+    if (!fs.existsSync(fp)) {
+      errorCount++;
+      results.push({
+        filePath: fp,
+        kind,
+        valid: false,
+        errors: [{code: 'FILE_NOT_FOUND', severity: 'error', path: '$', key: '', message: `File not found: ${fp}`}],
+        warnings: []
+      });
+      continue;
+    }
+    try {
+      const raw = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      const res = validateBinsightSchema(raw);
+      errorCount += res.errors.length;
+      warningCount += res.warnings.length;
+      results.push({
+        filePath: fp,
+        kind,
+        valid: strict ? (res.errors.length === 0 && res.warnings.length === 0) : res.valid,
+        errors: res.errors,
+        warnings: res.warnings
+      });
+    } catch (err) {
+      errorCount++;
+      results.push({
+        filePath: fp,
+        kind,
+        valid: false,
+        errors: [{code: 'JSON_SYNTAX_ERROR', severity: 'error', path: '$', key: '', message: err.message}],
+        warnings: []
+      });
+    }
+  }
+
+  const valid = strict ? (errorCount === 0 && warningCount === 0) : (errorCount === 0);
+  return {valid, strict, totalFiles: results.length, errorCount, warningCount, results};
 }
 
 module.exports = {
@@ -148,5 +244,6 @@ module.exports = {
   queryTrace,
   scanProtocol,
   diffBaseline,
-  listSchemas
+  listSchemas,
+  validateSchemas
 };

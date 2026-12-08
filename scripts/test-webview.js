@@ -108,7 +108,7 @@ function run() {
     'media/main.js'
   ];
   const dynamicIds = new Set([
-    'proto-reset-filters', 'reg-empty-add-seg', 'reg-empty-open-hex', 'reg-empty-open-layout',
+    'proto-reset-filters', 'reg-empty-add-seg', 'reg-empty-open-hex',
     'rs-reset-filters', 'sl-empty-clear-filter', 'sl-empty-edit-json', 'sl-empty-open-hex'
   ]);
   for (const rel of jsFiles) {
@@ -163,7 +163,6 @@ function run() {
   const report = analyzer.analyzeFile(path.join(ROOT, 'samples/struct-telemetry.bin'));
   report.schemas = getBuiltinSchemas();
   report.hexChunk = {offset: 0, bytes: new Array(128).fill(0x41)};
-  report.hashes = {skipped: true, reason: 'test'};
   global.__BINSIGHT_DATA__ = report;
 
   for (const rel of jsFiles) require(path.join(ROOT, rel));
@@ -186,14 +185,14 @@ function run() {
   assert.strictEqual(Binsight.hexActions.ensureEditMode(), true, 'Editing mode should allow edits');
 
   Binsight.switchTab('tab-struct-view');
-  assert(els.get('sl-container').innerHTML.includes('FW_IMAGE_HEADER'), 'Struct View should render on activation');
+  assert(els.get('sl-container').innerHTML.includes('TELEMETRY'), 'Struct View should render on activation');
   postedMessages.length = 0;
-  assert.strictEqual(Binsight.openSchemaInTab('builtin-struct-fw-header', 0x10), true);
+  assert.strictEqual(Binsight.openSchemaInTab('builtin-struct-telemetry', 0x10), true);
   assert(postedMessages.some((m) => m.type === 'readStructSlice' && m.startOffset === 0x10),
       'Struct View must use dedicated readStructSlice IPC');
   assert.strictEqual(Binsight.openSchemaInTab('builtin-repeat-72b-8k', 0x2000), true);
   assert.strictEqual(Binsight.openSchemaInTab('builtin-protocol-ufs-upiu', 0), true);
-  assert.strictEqual(Binsight.openSchemaInTab('builtin-sys-ctrl', 0x400), true);
+  assert.strictEqual(Binsight.openSchemaInTab('builtin-dma-engine', 0x400), true);
   assert.strictEqual(Binsight.openSchemaInTab('non-existent', 0), false);
 
   // Verify broadcast isolation: schemasLoaded updates global schemas BEFORE all 5 modes run
@@ -251,8 +250,17 @@ function run() {
     Uri: {file: (p) => ({scheme: 'file', fsPath: p, toString: () => 'file://' + p})},
     workspace: {
       workspaceFolders: [{uri: {fsPath: ROOT}}],
-      onDidSaveTextDocument: () => ({dispose() {}})
+      textDocuments: [],
+      onDidOpenTextDocument: () => ({dispose() {}}),
+      onDidSaveTextDocument: () => ({dispose() {}}),
+      onDidCloseTextDocument: () => ({dispose() {}})
     },
+    languages: {
+      createDiagnosticCollection: () => ({set() {}, delete() {}, dispose() {}})
+    },
+    DiagnosticSeverity: {Error: 0, Warning: 1},
+    Range: class { constructor(sl, sc, el, ec) { this.start = {line: sl, character: sc}; this.end = {line: el, character: ec}; } },
+    Diagnostic: class { constructor(range, message, severity) { this.range = range; this.message = message; this.severity = severity; } },
     window: {
       createStatusBarItem: () => ({text: '', tooltip: '', command: '', show() {}, dispose() {}}),
       registerCustomEditorProvider: () => ({dispose() {}}),
@@ -279,6 +287,22 @@ function run() {
     assert(registeredCommands.has('binsight.reopenAsText'));
     assert(registeredCommands.has('binsight.createUserSchema'));
     assert(registeredCommands.has('binsight.openUserSchemasFolder'));
+
+    // Verify all 4 VS Code user schema templates pass strict Schema 1.0 validation
+    const {validateBinsightSchema} = require(path.join(ROOT, 'src/core/schemaValidator'));
+    for (const [m, fn] of Object.entries(ext.SCHEMA_TEMPLATES)) {
+      const tRes = validateBinsightSchema(fn('DEMO_IP'));
+      assert.strictEqual(tRes.valid, true, `SCHEMA_TEMPLATES[${m}] must be valid Schema 1.0`);
+      assert.strictEqual(tRes.warnings.length, 0, `SCHEMA_TEMPLATES[${m}] must have zero warnings`);
+    }
+
+    // Verify schemaDiagnostics line mapping on invalid JSON / semantic errors
+    const {validateDocumentText} = require(path.join(ROOT, 'src/vscode/schemaDiagnostics'));
+    const badText = '{\n  "mode": "struct-view",\n  "name": "BAD",\n  "typoProp": 123,\n  "fields": []\n}';
+    const diagItems = validateDocumentText('/tmp/bad.binsight.json', badText);
+    assert.strictEqual(diagItems.length, 1);
+    assert.strictEqual(diagItems[0].code, 'UNKNOWN_PROPERTY');
+    assert.strictEqual(diagItems[0].line, 3, 'UNKNOWN_PROPERTY should pinpoint line 3 ("typoProp")');
 
     const {BinsightSidebarProvider} = require(path.join(ROOT, 'src/vscode/sidebarProvider'));
     const topItems = new BinsightSidebarProvider().getChildren();

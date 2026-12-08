@@ -1,5 +1,5 @@
 /**
- * Canonical *.binsight.json Schema & *.binsight-layout.json Profile Parser (v2.0)
+ * Canonical *.binsight.json Schema Parser (v1.0)
  * Supports 4 Schema Inspection Modes:
  *  1. "struct-view"      : Fixed struct / header parsed as a clean tabular list
  *  2. "record-trace"     : Paged repeated entries (e.g. 72B entries in 8KB blocks with padding & polymorphic types)
@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const {validateBinsightSchema, formatValidationIssues} = require('./schemaValidator');
 
 function parseNumber(val, fallback = 0) {
   if (typeof val === 'number' && !Number.isNaN(val)) return val;
@@ -55,22 +56,21 @@ function normalizeBitField(f) {
     valueOffset: f.valueOffset !== undefined ? Number(f.valueOffset) : 0,
     unit: f.unit ? String(f.unit) : '',
     qFormat: f.qFormat ? String(f.qFormat).toUpperCase() : null,
-    formula: f.formula ? String(f.formula) : (f.expr ? String(f.expr) : null),
+    formula: f.formula ? String(f.formula) : null,
     description: String(f.description || ''),
-    enums: f.enums || null
+    enums: f.enums || null,
+    allowOverlap: Boolean(f.allowOverlap)
   };
 }
 
 function normalizeFields(reg, size, index) {
   const totalBits = size * 8;
-  const rawFields = Array.isArray(reg.fields) ? reg.fields :
-      Array.isArray(reg.bitfields)            ? reg.bitfields :
-                                                [{
-                                                  name: reg.name || `REG_${index}`,
-                                       bits: `${totalBits - 1}:0`,
-                                       type: reg.type || 'hex',
-                                       description: reg.description || ''
-                                     }];
+  const rawFields = Array.isArray(reg.fields) ? reg.fields : [{
+    name: reg.name || `REG_${index}`,
+    bits: `${totalBits - 1}:0`,
+    type: reg.type || 'hex',
+    description: reg.description || ''
+  }];
   return rawFields.map(normalizeBitField).sort((a, b) => b.msb - a.msb);
 }
 
@@ -90,9 +90,10 @@ function normalizeEntryFieldList(rawFields) {
       valueOffset: f.valueOffset !== undefined ? Number(f.valueOffset) : 0,
       unit: f.unit ? String(f.unit) : '',
       qFormat: f.qFormat ? String(f.qFormat).toUpperCase() : null,
-      formula: f.formula ? String(f.formula) : (f.expr ? String(f.expr) : null),
+      formula: f.formula ? String(f.formula) : null,
       description: String(f.description || ''),
-      enums: f.enums || null
+      enums: f.enums || null,
+      allowOverlap: Boolean(f.allowOverlap)
     };
   });
 }
@@ -128,29 +129,38 @@ function normalizeVariantMap(rawVariants, defaultPrefix, buildExtra) {
  */
 function parseBinsightSchema(input, idOverride = null, filePath = null) {
   const raw = typeof input === 'string' ? JSON.parse(input) : input;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('Invalid Binsight schema: root must be a JSON object.');
+  const validation = validateBinsightSchema(raw);
+  if (!validation.valid) {
+    const err = new Error(`Invalid Binsight schema: ${formatValidationIssues(validation)}`);
+    err.validation = validation;
+    throw err;
   }
 
-  const VALID_MODES = ['registers', 'struct-view', 'record-trace', 'protocol-analyze'];
   const mode = String(raw.mode || 'registers').toLowerCase();
-  if (!VALID_MODES.includes(mode)) {
-    throw new Error(`Unsupported Binsight schema mode "${raw.mode}". Expected one of: ${VALID_MODES.join(', ')}.`);
-  }
   const endianness = String(raw.endianness || 'little').toLowerCase().startsWith('big') ? 'big' : 'little';
   const baseAddress = parseNumber(raw.baseAddress, 0);
   const sourceText = typeof input === 'string' ? input : JSON.stringify(raw, null, 2);
 
   const baseMeta = {
     id: idOverride || raw.id || `schema-${raw.name || mode}`,
+    schemaVersion: raw.schemaVersion ? String(raw.schemaVersion) : '1.0',
     filePath: filePath || null,
     mode,
     name: String(raw.name || mode.toUpperCase()),
     description: String(raw.description || ''),
     endianness,
     baseAddress,
+    allowOverlap: Boolean(raw.allowOverlap),
+    match: raw.match && typeof raw.match === 'object' ? {
+      filePatterns: Array.isArray(raw.match.filePatterns) ? raw.match.filePatterns.map(String) : [],
+      magic: raw.match.magic && typeof raw.match.magic === 'object' && raw.match.magic.hex ? {
+        offset: parseNumber(raw.match.magic.offset, 0),
+        hex: String(raw.match.magic.hex).replace(/^0x/i, '').replace(/\s+/g, '')
+      } : null
+    } : null,
     rules: Array.isArray(raw.rules) ? raw.rules : [],
     aiSummary: raw.aiSummary && typeof raw.aiSummary === 'object' ? raw.aiSummary : null,
+    validationWarnings: validation.warnings,
     registers: [],
     groups: [],
     sourceText
@@ -219,7 +229,9 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
       for (const [k, ps] of Object.entries(raw.payloadSchemas)) {
         payloadSchemas[k] = {
           name: String(ps.name || k),
+          description: String(ps.description || ''),
           endianness: ps.endianness ? String(ps.endianness).toLowerCase() : null,
+          rules: Array.isArray(ps.rules) ? ps.rules : [],
           fields: normalizeEntryFieldList(ps.fields || [])
         };
       }
@@ -238,7 +250,8 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
             payloadRef: v.payloadRef || null,
             subVariants: v.subVariants ? {
               discriminator: normalizeDiscriminator(v.subVariants.discriminator, 0xff),
-              variants: normalizeVariantMap(v.subVariants.variants, 'SUB', (sv) => ({rows: normalizeRows(sv.rows)}))
+              variants: normalizeVariantMap(
+                  v.subVariants.variants, 'SUB', (sv) => ({rows: normalizeRows(sv.rows)}))
             } :
                                          null
           }))
@@ -246,7 +259,7 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
   }
 
   // MODE: registers (Default)
-  const rawRegs = Array.isArray(raw.registers) ? raw.registers : Array.isArray(raw.fields) ? raw.fields : [];
+  const rawRegs = Array.isArray(raw.registers) ? raw.registers : [];
   const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
   if (rawRegs.length === 0 && rawGroups.length === 0) {
     throw new Error('Invalid Binsight schema: must contain "registers" or "groups".');
@@ -334,29 +347,6 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
   };
 }
 
-function parseLayoutProfile(input) {
-  const raw = typeof input === 'string' ? JSON.parse(input) : input;
-  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.segments)) {
-    throw new Error('Invalid Layout Profile: must contain a "segments" array.');
-  }
-
-  return {
-    name: String(raw.name || 'Multi-Segment Layout'),
-    description: String(raw.description || ''),
-    segments: raw.segments.map(
-        (seg, idx) => ({
-          label: String(seg.label || `Segment_${idx + 1}`),
-          startOffset: parseNumber(seg.startOffset, 0),
-          hwBaseAddress: seg.hwBaseAddress !== undefined && seg.hwBaseAddress !== null ?
-              parseNumber(seg.hwBaseAddress, null) :
-              null,
-          schemaRef: String(seg.schema || 'builtin-sys-ctrl'),
-          endianness: seg.endianness ? (String(seg.endianness).toLowerCase().startsWith('big') ? 'big' : 'little') :
-                                       null
-        }))
-  };
-}
-
 let cachedBuiltinSchemas = null;
 function getBuiltinSchemas() {
   if (cachedBuiltinSchemas) return cachedBuiltinSchemas;
@@ -372,7 +362,5 @@ function getBuiltinSchemas() {
 
 module.exports = {
   getBuiltinSchemas,
-  parseBinsightSchema,
-  parseLayoutProfile,
-  parseNumber
+  parseBinsightSchema
 };

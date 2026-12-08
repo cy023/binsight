@@ -5,7 +5,6 @@ const os = require('os');
 const {
   analyzeFile,
   readFileChunk,
-  hydrateLayoutFromFile,
   loadSchemaFromFile
 } = require('../core/analyzer');
 const {parseTextHexToBuffer, getEffectiveSize, resolveBinaryPath} = require('../core/binaryIo');
@@ -110,17 +109,6 @@ async function setupBinsightWebview(context, panel, filePath, options = {}, call
         await scanBaselineDiffsAsync(baseFilePath, baselineFilePath, 2000, workingPatchOverlay) :
         null;
     panel.webview.postMessage({type: 'workingCopySynced', fileSize, diffSummary});
-  }
-
-  function sendHydratedLayout(layoutPath) {
-    const hydrated = hydrateLayoutFromFile(layoutPath, baseFilePath, baselineFilePath, workingPatchOverlay);
-    panel.webview.postMessage({
-      type: 'layoutProfileHydrated',
-      layout: hydrated.layout,
-      extraSchemas: hydrated.extraSchemas,
-      hydratedSegments: hydrated.hydratedSegments
-    });
-    return hydrated;
   }
 
   panel.webview.options = {
@@ -306,72 +294,6 @@ async function setupBinsightWebview(context, panel, filePath, options = {}, call
         panel.webview.postMessage(
             {type: 'schemasLoaded', schemas: loadedSchemas, targetSegmentId: msg.targetSegmentId || null});
         vscode.window.setStatusBarMessage(`$(check) Binsight: Loaded ${loadedSchemas.length} schema file(s)`, 3000);
-      }
-    },
-
-    async saveLayoutProfile(msg) {
-      const defaultUri = vscode.Uri.file(
-          path.join(path.dirname(baseFilePath), `${path.parse(fileName).name}.binsight-layout.json`));
-      const saveUri = await vscode.window.showSaveDialog({
-        defaultUri,
-        saveLabel: 'Save Multi-Segment Layout Profile',
-        filters: {'Binsight Layout Profile': ['json']}
-      });
-      if (saveUri) {
-        const layoutDir = path.dirname(saveUri.fsPath);
-        const outSegments = (msg.segments || []).map((s) => {
-          let schemaRef = s.schemaId;
-          if (s.schemaFilePath) {
-            const rel = path.relative(layoutDir, s.schemaFilePath).replace(/\\/g, '/');
-            schemaRef = rel.startsWith('.') ? rel : './' + rel;
-          }
-          return {
-            label: s.label,
-            startOffset: '0x' + Number(s.startOffset || 0).toString(16).toUpperCase().padStart(4, '0'),
-            hwBaseAddress: '0x' + Number(s.hwBaseAddress || 0).toString(16).toUpperCase().padStart(8, '0'),
-            schema: schemaRef,
-            endianness: s.endianness
-          };
-        });
-        const layoutObj = {
-          $schema: './schemas/binsight-layout.schema.json',
-          name: msg.name || `${path.parse(fileName).name} Layout`,
-          description: `Multi-segment register layout for ${fileName}`,
-          segments: outSegments
-        };
-        fs.writeFileSync(saveUri.fsPath, JSON.stringify(layoutObj, null, 2), 'utf8');
-        vscode.window.showInformationMessage(`Binsight: Saved Layout Profile to ${path.basename(saveUri.fsPath)}`);
-      }
-    },
-
-    async loadLayoutProfileFromFile() {
-      const picked = await vscode.window.showOpenDialog({
-        canSelectMany: false,
-        openLabel: 'Load *.binsight-layout.json Profile',
-        filters: {'Binsight Layout Profile (*.binsight-layout.json, *.json)': ['json'], 'All Files': ['*']}
-      });
-      if (picked && picked.length > 0) {
-        const hydrated = sendHydratedLayout(picked[0].fsPath);
-        vscode.window.showInformationMessage(
-            `Binsight: Loaded layout "${hydrated.layout.name}" (${hydrated.hydratedSegments.length} segments)`);
-      }
-    },
-
-    async applyDiscoveredLayout(msg) {
-      sendHydratedLayout(msg.layoutFilePath);
-    },
-
-    async saveRegisterReport(msg) {
-      const defaultUri =
-          vscode.Uri.file(path.join(path.dirname(baseFilePath), `${path.parse(fileName).name}_report.txt`));
-      const saveUri = await vscode.window.showSaveDialog({
-        defaultUri,
-        saveLabel: 'Export Multi-Segment Report (.txt)',
-        filters: {'Text Report': ['txt', 'log'], 'All Files': ['*']}
-      });
-      if (saveUri) {
-        fs.writeFileSync(saveUri.fsPath, String(msg.content || ''), 'utf8');
-        vscode.window.showInformationMessage(`Binsight: Exported report to ${path.basename(saveUri.fsPath)}`);
       }
     },
 

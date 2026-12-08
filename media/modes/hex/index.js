@@ -9,8 +9,7 @@ const {
   updateHexEditControls,
   renderHexChunk,
   selectHexByte,
-  setInspectorVisible,
-  renderHashes
+  setInspectorVisible
 } = B.hexRender;
 const {findAdjacentSearchMatch} = B.hexActions;
 const {wireEvents, createKeyDownHandler} = B.hexEvents;
@@ -133,7 +132,6 @@ B.modes.hexEditor = {
     wireEvents(nav);
     const savedInspector = ui.hexInspectorOpen;
     setInspectorVisible(savedInspector === undefined ? true : Boolean(savedInspector));
-    renderHashes();
 
     if (typeof ui.hexOffset === 'number' && ui.hexOffset > 0) {
       state.viewTopOffset = ui.hexOffset;

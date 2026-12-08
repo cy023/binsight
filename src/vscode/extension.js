@@ -4,6 +4,7 @@ const fs = require('fs');
 const {getUserSchemaDirs} = require('../core/analyzer');
 const {BinsightSidebarProvider} = require('./sidebarProvider');
 const {parsePastedInputToBuffer, writeTempBinary, setupBinsightWebview} = require('./webviewSession');
+const {registerSchemaDiagnostics} = require('./schemaDiagnostics');
 
 const MODE_LABELS = {
   'hex-editor': 'Hex',
@@ -31,15 +32,16 @@ const SCHEMA_TEMPLATES = {
     mode: 'registers',
     name,
     baseAddress: '0x40000000',
-    wordWidth: 4,
     endianness: 'little',
     registers: [{
       name: 'CTRL',
       offset: '0x00',
+      size: 4,
+      access: 'RW',
       resetValue: '0x00000000',
       fields: [
-        {name: 'ENABLE', bits: '0', access: 'RW', description: 'Enable peripheral'},
-        {name: 'STATUS', bits: '3:1', access: 'RO', description: 'Operational status'}
+        {name: 'ENABLE', bits: '0', type: 'uint', description: 'Enable peripheral'},
+        {name: 'STATUS', bits: '3:1', type: 'uint', description: 'Operational status'}
       ]
     }]
   }),
@@ -66,12 +68,13 @@ const SCHEMA_TEMPLATES = {
     mode: 'protocol-analyze',
     name,
     endianness: 'big',
-    packetFraming: {headerSize: 16, dataSegLenOffset: 10, dataSegLenSize: 2},
+    wordWidth: 4,
+    packetFraming: {headerSize: 16, dataSegLenOffset: 10},
     discriminator: {offset: 0, size: 1, mask: '0xFF'},
     variants: {
       '0x01': {
         name: 'COMMAND',
-        rows: [{row: 0, fields: [{name: 'TYPE', msb: 31, lsb: 24}, {name: 'TAG', msb: 7, lsb: 0}]}]
+        rows: [{row: 0, fields: [{name: 'TYPE', bits: '31:24', type: 'hex'}, {name: 'TAG', bits: '7:0', type: 'hex'}]}]
       }
     }
   })
@@ -309,6 +312,8 @@ function activate(context) {
     await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(userDir));
   });
 
+  registerSchemaDiagnostics(context, () => sidebarProvider.refresh());
+
   context.subscriptions.push(
       inspectFileCmd, inspectActiveCmd, statusBarActionCmd, reopenAsTextCmd, inspectPastedHexCmd, createUserSchemaCmd,
       openUserSchemasFolderCmd);
@@ -318,5 +323,6 @@ function deactivate() {}
 
 module.exports = {
   activate,
-  deactivate
+  deactivate,
+  SCHEMA_TEMPLATES
 };

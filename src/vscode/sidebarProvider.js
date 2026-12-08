@@ -1,6 +1,7 @@
+const fs = require('fs');
 const vscode = require('vscode');
 const path = require('path');
-const {walkWorkspaceFiles, getUserSchemaDirs} = require('../core/analyzer');
+const {walkWorkspaceFiles, getUserSchemaDirs, validateBinsightSchema} = require('../core/analyzer');
 
 class BinsightSidebarProvider {
   constructor() {
@@ -48,15 +49,29 @@ class BinsightSidebarProvider {
       userSchemasGroup.contextValue = 'userSchemas';
       userSchemasGroup.tooltip = getUserSchemaDirs(true).join('\n');
 
-      const layoutsGroup = new vscode.TreeItem(
-          `Layout Profiles (${this._cache.layouts.length})`, vscode.TreeItemCollapsibleState.Collapsed);
-      layoutsGroup.contextValue = 'layouts';
-
-      return [openItem, pasteItem, newSchemaItem, binsGroup, schemasGroup, userSchemasGroup, layoutsGroup];
+      const rootItems = [openItem, pasteItem, newSchemaItem, binsGroup, schemasGroup, userSchemasGroup];
+      if (this._cache.invalidSchemas.length > 0) {
+        const errGroup = new vscode.TreeItem(
+            `Schema Errors (${this._cache.invalidSchemas.length})`, vscode.TreeItemCollapsibleState.Expanded);
+        errGroup.contextValue = 'invalidSchemas';
+        errGroup.iconPath = new vscode.ThemeIcon('error');
+        rootItems.push(errGroup);
+      }
+      return rootItems;
     }
 
     if (!this._cache) {
       this._cache = this._scanAllFiles(workspaceDirs);
+    }
+    if (element.contextValue === 'invalidSchemas') {
+      return this._cache.invalidSchemas.map((errInfo) => {
+        const item = new vscode.TreeItem(path.basename(errInfo.filePath), vscode.TreeItemCollapsibleState.None);
+        item.iconPath = new vscode.ThemeIcon('error');
+        item.description = errInfo.summary;
+        item.tooltip = `${errInfo.filePath}\n${errInfo.summary}`;
+        item.command = {command: 'vscode.open', title: 'Open Invalid Schema', arguments: [vscode.Uri.file(errInfo.filePath)]};
+        return item;
+      });
     }
     const files = this._cache[element.contextValue] || [];
     if (element.contextValue === 'userSchemas' && files.length === 0) {
@@ -89,28 +104,38 @@ class BinsightSidebarProvider {
   }
 
   _scanAllFiles(roots) {
-    const out = {bins: [], schemas: [], userSchemas: [], layouts: []};
+    const out = {bins: [], schemas: [], userSchemas: [], invalidSchemas: []};
+    const checkValid = (real) => {
+      try {
+        const raw = JSON.parse(fs.readFileSync(real, 'utf8'));
+        const res = validateBinsightSchema(raw);
+        if (!res.valid) {
+          out.invalidSchemas.push({filePath: real, summary: res.errors[0]?.message || 'Validation failed'});
+          return false;
+        }
+        return true;
+      } catch (err) {
+        out.invalidSchemas.push({filePath: real, summary: err.message});
+        return false;
+      }
+    };
     walkWorkspaceFiles(roots, 3, (real, fileName) => {
       const lower = fileName.toLowerCase();
       if (lower.endsWith('.bin') || lower.endsWith('.raw') || lower.endsWith('.dat') || lower.endsWith('.hex')) {
         out.bins.push(real);
       } else if (lower.endsWith('.binsight.json')) {
-        out.schemas.push(real);
-      } else if (lower.endsWith('.binsight-layout.json')) {
-        out.layouts.push(real);
+        if (checkValid(real)) out.schemas.push(real);
       }
     });
     const userDirs = getUserSchemaDirs(false);
     walkWorkspaceFiles(userDirs, 3, (real, fileName) => {
-      const lower = fileName.toLowerCase();
-      if (lower.endsWith('.binsight.json') || lower.endsWith('.binsight-layout.json')) {
-        out.userSchemas.push(real);
+      if (fileName.toLowerCase().endsWith('.binsight.json')) {
+        if (checkValid(real)) out.userSchemas.push(real);
       }
     });
     out.bins.sort();
     out.schemas.sort();
     out.userSchemas.sort();
-    out.layouts.sort();
     return out;
   }
 }

@@ -85,27 +85,6 @@ function parseClipboardBytes(rawText, mode = 'hex') {
   return out;
 }
 
-const INSPECTOR_REGISTRY = [];
-const EXPORTER_REGISTRY = new Map();
-
-function registerInspectorType(spec) {
-  if (!spec || !spec.key) return;
-  const idx = INSPECTOR_REGISTRY.findIndex((x) => x.key === spec.key);
-  if (idx >= 0)
-    INSPECTOR_REGISTRY[idx] = spec;
-  else
-    INSPECTOR_REGISTRY.push(spec);
-}
-
-function registerExportFormat(id, label, formatter) {
-  if (!id || typeof formatter !== 'function') return;
-  EXPORTER_REGISTRY.set(id, {id, label: label || id, formatter});
-}
-
-function getExportFormats() {
-  return Array.from(EXPORTER_REGISTRY.values());
-}
-
 function decodeInspectorRows(bytesSlice, littleEndian = true) {
   const avail = bytesSlice.length;
   if (avail === 0) return [];
@@ -116,24 +95,23 @@ function decodeInspectorRows(bytesSlice, littleEndian = true) {
   }
   const dv = new DataView(buf);
   const ctx = {u8, dv, avail, littleEndian};
-  return INSPECTOR_REGISTRY.map(
-      (spec) => ({
-        key: spec.key,
-        label: spec.label,
-        val: spec.decode(ctx),
-        editable: typeof spec.encode === 'function' && (!spec.minBytes || avail >= spec.minBytes)
-      }));
+  return INSPECTOR_TYPES.map((spec) => ({
+    key: spec.key,
+    label: spec.label,
+    val: spec.decode(ctx),
+    editable: typeof spec.encode === 'function' && (!spec.minBytes || avail >= spec.minBytes)
+  }));
 }
 
 function encodeInspectorValue(key, rawInput, littleEndian = true) {
   const s = String(rawInput ?? '').trim();
   if (!s) return null;
-  const spec = INSPECTOR_REGISTRY.find((x) => x.key === key);
+  const spec = INSPECTOR_TYPES.find((x) => x.key === key);
   if (!spec || typeof spec.encode !== 'function') return null;
   return spec.encode(s, littleEndian);
 }
 
-[{
+const INSPECTOR_TYPES = [{
   key: 'uint8',
   label: 'uint8',
   minBytes: 1,
@@ -278,17 +256,14 @@ function encodeInspectorValue(key, rawInput, littleEndian = true) {
      const clean = (s.startsWith('\'') && s.endsWith('\'') && s.length === 3) ? s[1] : s;
      return clean.length > 0 ? [clean.charCodeAt(0) & 0xff] : null;
    }
- }].forEach(registerInspectorType);
+ }];
 
-registerExportFormat(
-    'hex', 'Hex', (bytes) => bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' '));
-registerExportFormat(
-    'ascii', 'ASCII', (bytes) => bytes.map((b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join(''));
-
-function formatSelectionAs(bytes, format = 'hex', startOffset = 0) {
+function formatSelectionAs(bytes, format = 'hex') {
   if (!bytes || bytes.length === 0) return '';
-  const entry = EXPORTER_REGISTRY.get(format);
-  return entry ? entry.formatter(bytes, startOffset) : '';
+  if (format === 'ascii') {
+    return bytes.map((b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : '.')).join('');
+  }
+  return bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 }
 
 const SCHEMA_COLORS = ['#38bdf8', '#a855f7', '#22c55e', '#f59e0b', '#ec4899', '#14b8a6'];
@@ -308,36 +283,40 @@ function buildSchemaOverlayMap(schema, baseOffset = 0, pageOffset = 0, pageLen =
 
   if (schema.mode === 'registers' && Array.isArray(schema.registers)) {
     schema.registers.forEach((reg, idx) => {
-      const sz = reg.byteLength || (schema.wordWidth || 4);
+      const sz = reg.size || 4;
       markSpan(baseOffset + (reg.offset || 0), sz, `${reg.name} (${sz}B)`, idx);
     });
   } else if (schema.mode === 'struct-view' && Array.isArray(schema.fields)) {
     schema.fields.forEach((f, idx) => {
-      const sz = f.size || f.byteLength || 4;
+      const sz = f.size || 4;
       markSpan(baseOffset + (f.offset || 0), sz, `${f.name} (${f.type || `${sz}B`})`, idx);
     });
-  } else if ((schema.mode === 'record-trace' || schema.mode === 'protocol-analyze') && schema.variants) {
-    const firstVar = Object.values(schema.variants)[0];
-    const fields = firstVar?.fields || [];
-    const span = schema.entrySize || schema.packetFraming?.headerSize || 32;
-    if (fields.length > 0 && span > 0) {
+  } else if (schema.mode === 'record-trace' && schema.variants) {
+    const firstVar = Object.values(schema.variants).find((v) => !v.skip && Array.isArray(v.fields) && v.fields.length > 0);
+    const span = schema.entrySize || 64;
+    if (firstVar && span > 0) {
       for (let off = baseOffset; off < pageEnd; off += span) {
         if (off + span <= pageOffset) continue;
-        fields.forEach((f, idx) => {
-          const byteOff = f.byteOffset !== undefined ? f.byteOffset : Math.floor((f.bitOffset || 0) / 8);
-          const byteLen = f.byteLength || Math.max(1, Math.ceil((f.bitWidth || 8) / 8));
-          markSpan(off + byteOff, byteLen, `${f.name}`, idx);
+        firstVar.fields.forEach((f, idx) => {
+          markSpan(off + (f.offset || 0), f.size || 4, `${f.name}`, idx);
         });
       }
+    }
+  } else if (schema.mode === 'protocol-analyze' && schema.variants) {
+    const firstVar = Object.values(schema.variants).find((v) => Array.isArray(v.rows) && v.rows.length > 0);
+    const w = schema.wordWidth || 4;
+    const span = schema.packetFraming?.headerSize || 32;
+    if (firstVar && span > 0) {
+      firstVar.rows.forEach((r, idx) => {
+        const label = (r.fields || []).filter((f) => !f.reserved).map((f) => f.name).slice(0, 3).join(' / ') || `DW${r.row}`;
+        markSpan(baseOffset + (r.row || 0) * w, w, label, idx);
+      });
     }
   }
   return map;
 }
 
 B.hexCodec = {
-  registerInspectorType,
-  registerExportFormat,
-  getExportFormats,
   buildSchemaOverlayMap,
   formatOffset,
   parseOffsetExpression,

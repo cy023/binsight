@@ -4185,6 +4185,14 @@
     "desc-health": {
       "name": "UFS Health Descriptor (IDN 0x09)",
       "endianness": "big",
+      "rules": [
+        {
+          "name": "UFS_PRE_EOL_ALERT",
+          "when": "bPreEOLInfo >= 2 || bDeviceLifeTimeEstA >= 0x09 || bDeviceLifeTimeEstB >= 0x09",
+          "severity": "warn",
+          "message": "UFS Health alert: bPreEOLInfo={bPreEOLInfo}, LifeA={bDeviceLifeTimeEstA}, LifeB={bDeviceLifeTimeEstB}"
+        }
+      ],
       "fields": [
         {
           "name": "bLength",

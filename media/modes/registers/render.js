@@ -257,18 +257,14 @@ function renderAllSegments() {
     if (B.renderEmptyState) {
       container.innerHTML = B.renderEmptyState({
         title: 'No Register Segments',
-        description: 'Add a register segment or load a Layout Profile (*.binsight-layout.json) to inspect hardware registers.',
+        description: 'Add a register segment to inspect hardware registers.',
         actions: [
           {id: 'reg-empty-add-seg', label: '+ Add Segment', primary: true},
-          {id: 'reg-empty-open-layout', label: 'Open Layout...'},
           {id: 'reg-empty-open-hex', label: 'Open Hex Editor'}
         ]
       });
       document.getElementById('reg-empty-add-seg')?.addEventListener('click', () => {
         document.getElementById('btn-add-segment')?.click();
-      });
-      document.getElementById('reg-empty-open-layout')?.addEventListener('click', () => {
-        document.getElementById('btn-load-layout-file')?.click();
       });
       document.getElementById('reg-empty-open-hex')?.addEventListener('click', () => {
         B.switchTab?.('tab-hex');

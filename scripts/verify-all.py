@@ -54,7 +54,12 @@ def verify_vsix_archive(vsix_path: Path) -> None:
     with zipfile.ZipFile(vsix_path, "r") as zf:
         names = set(zf.namelist())
     assert "extension/src/vscode/extension.js" in names, "VSIX missing src/vscode/extension.js"
+    assert "extension/src/vscode/schemaDiagnostics.js" in names, "VSIX missing src/vscode/schemaDiagnostics.js"
     assert "extension/src/core/codec.js" in names, "VSIX missing shared src/core/codec.js"
+    assert "extension/src/core/schemaValidator.js" in names, "VSIX missing shared src/core/schemaValidator.js"
+    assert "extension/schemas/binsight.schema.json" in names, "VSIX missing schemas/binsight.schema.json"
+    assert "extension/schemas/binsight-regmap.schema.json" not in names, "VSIX must not contain removed binsight-regmap.schema.json"
+    assert "extension/schemas/binsight-layout.schema.json" not in names, "VSIX must not contain removed binsight-layout.schema.json"
     assert "extension/media/styles/base.css" in names, "VSIX missing modular CSS media/styles/base.css"
     assert "extension/src/core/diagnose.js" not in names, "VSIX should not include CLI-only diagnose.js"
     forbidden = [n for n in names if n.startswith(("extension/src/cli/", "extension/samples/", "extension/scripts/", "extension/docs/"))]
@@ -67,6 +72,8 @@ def verify_cli_tarball(tgz_path: Path) -> None:
         names = set(tf.getnames())
     assert "package/src/cli/cli.js" in names, "CLI tarball missing src/cli/cli.js"
     assert "package/src/core/codec.js" in names, "CLI tarball missing src/core/codec.js"
+    assert "package/src/core/schemaValidator.js" in names, "CLI tarball missing src/core/schemaValidator.js"
+    assert "package/schemas/binsight.schema.json" in names, "CLI tarball missing schemas/binsight.schema.json"
     forbidden = [n for n in names if n.startswith(("package/src/vscode/", "package/media/", "package/samples/"))]
     assert not forbidden, f"CLI tarball boundary violation: {forbidden[:5]}"
     print(f"   ✔ CLI tarball boundary verified ({len(names)} entries, zero src/vscode/media/samples)")
@@ -109,6 +116,14 @@ def main() -> int:
             text=True,
         )
         assert json.loads(read_out)["ascii"] == "TELM"
+
+        val_out = subprocess.check_output(
+            [*node_cmd, installed_cli, "schemas", "validate", str(ROOT_DIR / "schemas"), "--strict"],
+            env=node_env,
+            text=True,
+        )
+        val_json = json.loads(val_out)
+        assert val_json["valid"] is True and val_json["totalFiles"] == 4, f"Unexpected validate result: {val_json}"
 
         rpc_req = (
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n'

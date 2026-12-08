@@ -1,6 +1,6 @@
 const fs = require('fs');
 const {resolveBinaryPath, readDiscriminatorHex, readDiskWithOverlay, getEffectiveSize} = require('./binaryIo');
-const {evaluateEntryRules} = require('./rules');
+const {evaluateEntryRules, resolveProtocolSubVariant, resolveProtocolPayloadSchema} = require('./rules');
 
 /**
  * Scan communication protocol packets (e.g. UFS UPIU stream) with pagination & type filtering
@@ -65,14 +65,46 @@ function scanProtocolPackets(filePath, schema, options = {}) {
       const totalPktLen = Math.min(fileSize - cursor, headerSize + ehsBytes + dataSegBytes);
 
       if (typeFilter === 'all' || typeHex === typeFilter) {
-        const hasRules = schemaHasRules || (variant && Array.isArray(variant.rules) && variant.rules.length > 0);
+        const variantHasSubRules = Boolean(
+            variant?.subVariants?.variants &&
+            Object.values(variant.subVariants.variants).some((sv) => Array.isArray(sv.rules) && sv.rules.length > 0));
+        const variantMayHavePayloadRules = Boolean(
+            variant?.payloadRef && schema.payloadSchemas &&
+            Object.values(schema.payloadSchemas).some((ps) => Array.isArray(ps.rules) && ps.rules.length > 0));
+        const hasRules = schemaHasRules || (variant && Array.isArray(variant.rules) && variant.rules.length > 0) ||
+            variantHasSubRules || variantMayHavePayloadRules;
         const inTargetPage = matchedCount >= targetStart && matchedCount < targetEnd;
         let headerBytes = null;
+        let payloadBytes = null;
         let ruleEval = null;
+        const readPayloadSlice = () => {
+          if (payloadBytes !== null) return payloadBytes;
+          const payloadLen = Math.min(256, Math.max(0, totalPktLen - headerSize));
+          if (payloadLen <= 0) {
+            payloadBytes = [];
+          } else if (rel + headerSize + payloadLen <= winLen) {
+            payloadBytes = Array.from(winBuf.subarray(rel + headerSize, rel + headerSize + payloadLen));
+          } else {
+            const pBuf = Buffer.alloc(payloadLen);
+            readDiskWithOverlay(fd, stats.size, pBuf, cursor + headerSize, payloadLen, patchOverlay);
+            payloadBytes = Array.from(pBuf);
+          }
+          return payloadBytes;
+        };
         if (hasRules || anomaliesOnly || inTargetPage) {
           headerBytes = Array.from(winBuf.subarray(rel, rel + headerSize));
-          ruleEval = hasRules ? evaluateEntryRules(headerBytes, variant, schema, schema.endianness || 'big') :
-                                {severity: null, ruleHits: []};
+          if (hasRules) {
+            const subVariant = variantHasSubRules ? resolveProtocolSubVariant(headerBytes, variant) : null;
+            const payloadSchema = variantMayHavePayloadRules ?
+                resolveProtocolPayloadSchema(headerBytes, variant, schema) :
+                null;
+            const needPayload = Boolean(payloadSchema && Array.isArray(payloadSchema.rules) && payloadSchema.rules.length > 0);
+            ruleEval = evaluateEntryRules(
+                headerBytes, variant, schema, schema.endianness || 'big',
+                {subVariant, payloadSchema, payloadBytes: needPayload ? readPayloadSlice() : null});
+          } else {
+            ruleEval = {severity: null, ruleHits: []};
+          }
           if (anomaliesOnly && !ruleEval.severity) {
             totalPackets++;
             cursor += Math.max(headerSize, totalPktLen);
@@ -84,17 +116,6 @@ function scanProtocolPackets(filePath, schema, options = {}) {
           }
         }
         if (inTargetPage) {
-          const payloadLen = Math.min(256, Math.max(0, totalPktLen - headerSize));
-          let payloadBytes = [];
-          if (payloadLen > 0) {
-            if (rel + headerSize + payloadLen <= winLen) {
-              payloadBytes = Array.from(winBuf.subarray(rel + headerSize, rel + headerSize + payloadLen));
-            } else {
-              const pBuf = Buffer.alloc(payloadLen);
-              readDiskWithOverlay(fd, stats.size, pBuf, cursor + headerSize, payloadLen, patchOverlay);
-              payloadBytes = Array.from(pBuf);
-            }
-          }
           packets.push({
             index: totalPackets,
             fileOffset: cursor,
@@ -109,7 +130,7 @@ function scanProtocolPackets(filePath, schema, options = {}) {
             severity: ruleEval.severity,
             ruleHits: ruleEval.ruleHits,
             headerBytes,
-            payloadBytes
+            payloadBytes: readPayloadSlice()
           });
         }
         matchedCount++;

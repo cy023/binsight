@@ -1,0 +1,453 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Binsight Schema (v1.0)",
+  "description": "Canonical offline JSON Schema for Binsight *.binsight.json files across all 4 inspection modes (registers, struct-view, record-trace, protocol-analyze).",
+  "type": "object",
+  "required": ["name"],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$",
+      "default": "1.0",
+      "description": "Schema format version (1.x)"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional canonical schema ID (used for cross-layer Workspace > User > Built-in override)"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["registers", "struct-view", "record-trace", "protocol-analyze"],
+      "default": "registers",
+      "description": "Inspection mode for this schema"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name of this IP block, struct, trace, or protocol"
+    },
+    "description": { "type": "string" },
+    "endianness": {
+      "type": "string",
+      "enum": ["little", "big"],
+      "default": "little"
+    },
+    "baseAddress": { "$ref": "#/definitions/numOrHex" },
+    "allowOverlap": {
+      "type": "boolean",
+      "default": false,
+      "description": "Explicitly allow overlapping fields/registers in this schema (e.g., unions or muxed views)"
+    },
+    "match": { "$ref": "#/definitions/matchRule" },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/anomalyRule" },
+      "description": "Declarative anomaly rules applied across entries or packets"
+    },
+    "aiSummary": { "$ref": "#/definitions/aiSummaryConfig" },
+    "registers": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/registerItem" }
+    },
+    "groups": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/registerGroup" }
+    },
+    "structSize": { "$ref": "#/definitions/numOrHex" },
+    "fields": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/entryField" }
+    },
+    "blockSize": { "$ref": "#/definitions/numOrHex" },
+    "entrySize": { "$ref": "#/definitions/numOrHex" },
+    "discriminator": { "$ref": "#/definitions/discriminatorSpec" },
+    "variants": { "type": "object" },
+    "defaultVariant": { "$ref": "#/definitions/traceVariant" },
+    "wordWidth": {
+      "type": "integer",
+      "enum": [1, 2, 4, 8],
+      "default": 4
+    },
+    "packetFraming": { "$ref": "#/definitions/packetFramingSpec" },
+    "payloadSchemas": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/payloadSchema" }
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "anyOf": [
+          { "properties": { "mode": { "const": "registers" } }, "required": ["mode"] },
+          { "not": { "required": ["mode"] } }
+        ]
+      },
+      "then": {
+        "anyOf": [
+          { "required": ["registers"] },
+          { "required": ["groups"] }
+        ]
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "struct-view" } }, "required": ["mode"] },
+      "then": {
+        "required": ["fields"]
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "record-trace" } }, "required": ["mode"] },
+      "then": {
+        "required": ["entrySize"],
+        "properties": {
+          "variants": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/definitions/traceVariant" }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "protocol-analyze" } }, "required": ["mode"] },
+      "then": {
+        "required": ["variants"],
+        "properties": {
+          "variants": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/definitions/protocolVariant" }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "numOrHex": {
+      "oneOf": [
+        { "type": "number" },
+        { "type": "string", "pattern": "^(0[xX][0-9a-fA-F]+|\\d+)$" }
+      ]
+    },
+    "matchRule": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "filePatterns": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Filename globs (e.g. ['*upiu*.bin', '*.upiu'])"
+        },
+        "magic": {
+          "type": "object",
+          "required": ["hex"],
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "offset": { "$ref": "#/definitions/numOrHex" },
+            "hex": {
+              "type": "string",
+              "pattern": "^(?:0[xX])?[0-9a-fA-F\\s]+$",
+              "description": "Expected hex bytes at offset (even number of hex nibbles)"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "aiSummaryConfig": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "includeFields": { "type": "array", "items": { "type": "string" } },
+        "excludeFields": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "anomalyRule": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string" },
+        "when": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CSP-safe boolean rule expression over field names (e.g. 'Status == 0x02 && DataSegLen == 0')"
+        },
+        "field": { "type": "string", "minLength": 1 },
+        "offset": { "$ref": "#/definitions/numOrHex" },
+        "size": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "msb": { "type": "integer", "minimum": 0, "maximum": 63 },
+        "lsb": { "type": "integer", "minimum": 0, "maximum": 63 },
+        "op": {
+          "type": "string",
+          "enum": ["eq", "ne", "gt", "gte", "lt", "lte", "bitmask_any", "bitmask_all"],
+          "default": "eq"
+        },
+        "value": { "$ref": "#/definitions/numOrHex" },
+        "severity": {
+          "type": "string",
+          "enum": ["error", "warn", "info"],
+          "default": "warn"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable alert message; supports {FieldName} interpolation"
+        }
+      },
+      "additionalProperties": false
+    },
+    "bitField": {
+      "type": "object",
+      "required": ["name", "bits"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "bits": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0, "maximum": 63 },
+            { "type": "string", "pattern": "^\\[?\\d+(:\\d+)?\\]?$" }
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["uint", "int", "hex", "bin", "float", "fixed", "scaled", "ascii", "enum"],
+          "default": "uint"
+        },
+        "reserved": { "type": "boolean", "default": false },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "scale": { "type": "number" },
+        "valueOffset": { "type": "number" },
+        "unit": { "type": "string" },
+        "qFormat": { "type": "string", "pattern": "^U?Q\\d+\\.\\d+$" },
+        "formula": { "type": "string" },
+        "description": { "type": "string" },
+        "enums": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "entryField": {
+      "type": "object",
+      "required": ["name"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "offset": { "$ref": "#/definitions/numOrHex" },
+        "size": { "type": "integer", "minimum": 1 },
+        "endianness": { "type": "string", "enum": ["little", "big"] },
+        "type": {
+          "type": "string",
+          "enum": ["uint", "int", "hex", "bin", "float", "fixed", "scaled", "ascii", "utf16be", "utf16le", "enum"],
+          "default": "uint"
+        },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "scale": { "type": "number" },
+        "valueOffset": { "type": "number" },
+        "unit": { "type": "string" },
+        "qFormat": { "type": "string", "pattern": "^U?Q\\d+\\.\\d+$" },
+        "formula": { "type": "string" },
+        "description": { "type": "string" },
+        "enums": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "registerItem": {
+      "type": "object",
+      "required": ["name"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "offset": { "$ref": "#/definitions/numOrHex" },
+        "size": { "type": "integer", "enum": [1, 2, 4, 8], "default": 4 },
+        "count": { "type": "integer", "minimum": 1, "default": 1 },
+        "stride": { "$ref": "#/definitions/numOrHex" },
+        "access": { "type": "string", "enum": ["RW", "RO", "WO", "W1C", "RC"], "default": "RW" },
+        "resetValue": { "$ref": "#/definitions/numOrHex" },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "type": {
+          "type": "string",
+          "enum": ["uint", "int", "hex", "bin", "float", "fixed", "scaled", "ascii", "enum"]
+        },
+        "description": { "type": "string" },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/bitField" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "registerGroup": {
+      "type": "object",
+      "required": ["name", "offset", "registers"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "offset": { "$ref": "#/definitions/numOrHex" },
+        "count": { "type": "integer", "minimum": 1, "default": 1 },
+        "stride": { "$ref": "#/definitions/numOrHex" },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "description": { "type": "string" },
+        "registers": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/registerItem" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "discriminatorSpec": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "offset": { "$ref": "#/definitions/numOrHex" },
+        "size": { "type": "integer", "minimum": 1, "maximum": 4, "default": 1 },
+        "mask": { "$ref": "#/definitions/numOrHex" }
+      },
+      "additionalProperties": false
+    },
+    "traceVariant": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "skip": { "type": "boolean", "default": false },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "summaryFields": { "type": "array", "items": { "type": "string" } },
+        "embeddedProtocol": {
+          "type": "object",
+          "required": ["schemaId"],
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "schemaId": { "type": "string", "minLength": 1 },
+            "offset": { "$ref": "#/definitions/numOrHex" },
+            "length": { "$ref": "#/definitions/numOrHex" }
+          },
+          "additionalProperties": false
+        },
+        "rules": { "type": "array", "items": { "$ref": "#/definitions/anomalyRule" } },
+        "fields": { "type": "array", "items": { "$ref": "#/definitions/entryField" } }
+      },
+      "additionalProperties": false
+    },
+    "packetFramingSpec": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "headerSize": { "$ref": "#/definitions/numOrHex" },
+        "ehsLenOffset": { "type": "integer", "minimum": -1 },
+        "dataSegLenOffset": { "type": "integer", "minimum": -1 }
+      },
+      "additionalProperties": false
+    },
+    "protocolRow": {
+      "type": "object",
+      "required": ["fields"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "row": { "type": "integer", "minimum": 0 },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/bitField" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "payloadSchema": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "endianness": { "type": "string", "enum": ["little", "big"] },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "rules": { "type": "array", "items": { "$ref": "#/definitions/anomalyRule" } },
+        "fields": { "type": "array", "items": { "$ref": "#/definitions/entryField" } }
+      },
+      "additionalProperties": false
+    },
+    "payloadRefSpec": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "match": {
+              "type": "object",
+              "required": ["offset", "values"],
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "offset": { "$ref": "#/definitions/numOrHex" },
+                "values": { "type": "array", "items": { "$ref": "#/definitions/numOrHex" } }
+              },
+              "additionalProperties": false
+            },
+            "byByte": {
+              "type": "object",
+              "required": ["offset", "map"],
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "offset": { "$ref": "#/definitions/numOrHex" },
+                "map": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1 }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "protocolSubVariant": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "rules": { "type": "array", "items": { "$ref": "#/definitions/anomalyRule" } },
+        "rows": { "type": "array", "items": { "$ref": "#/definitions/protocolRow" } }
+      },
+      "additionalProperties": false
+    },
+    "protocolVariant": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "allowOverlap": { "type": "boolean", "default": false },
+        "rows": { "type": "array", "items": { "$ref": "#/definitions/protocolRow" } },
+        "rules": { "type": "array", "items": { "$ref": "#/definitions/anomalyRule" } },
+        "payloadRef": { "$ref": "#/definitions/payloadRefSpec" },
+        "subVariants": {
+          "type": "object",
+          "required": ["variants"],
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "discriminator": { "$ref": "#/definitions/discriminatorSpec" },
+            "variants": {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/definitions/protocolSubVariant" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

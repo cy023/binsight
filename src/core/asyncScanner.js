@@ -148,8 +148,6 @@ async function analyzeByteStatsAsync(filePath, patchOverlay = null, options = {}
 }
 
 module.exports = {
-  ASYNC_FILE_SIZE_THRESHOLD,
-  serializeOverlay,
   searchFilePatternAsync,
   scanBaselineDiffsAsync,
   queryRepeatEntriesAsync,
