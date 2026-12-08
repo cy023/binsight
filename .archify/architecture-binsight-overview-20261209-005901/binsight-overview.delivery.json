@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "1d7adfd2-8f65-4434-bf5f-c354d197b610",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
+  "output": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
+  "specification": {
+    "sha256": "63483bf65e4451ea14a6d4f6891cd0f3bc8b94c181c1ab27bbc639b087f50fcc",
+    "bytes": 13628
+  },
+  "artifact": {
+    "sha256": "8421cd1ae241b3f120d130442c7e5623cbce43e8cf97796e2579834a9bdfffa8",
+    "bytes": 980066
+  }
+}

@@ -6,14 +6,14 @@
   "type": "architecture",
   "quality": "showcase",
   "specification": {
-    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
-    "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
-    "bytes": 13289
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
+    "sha256": "63483bf65e4451ea14a6d4f6891cd0f3bc8b94c181c1ab27bbc639b087f50fcc",
+    "bytes": 13628
   },
   "artifact": {
-    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
-    "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
-    "bytes": 979634
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
+    "sha256": "8421cd1ae241b3f120d130442c7e5623cbce43e8cf97796e2579834a9bdfffa8",
+    "bytes": 980066
   },
   "gates": {
     "validate": "pass",
@@ -28,13 +28,13 @@
     "truncated": false
   },
   "evidence": {
-    "receipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize.json",
-    "summaryReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize-summary.json",
-    "browserCheckReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.browser-check.json"
+    "receipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.finalize.json",
+    "summaryReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.finalize-summary.json",
+    "browserCheckReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720",
+    "revision": "dba6bb617f2550617ce7f97c1f4d66209b16a308",
     "count": 25
   },
   "codeAnalysisOffer": {
@@ -51,7 +51,7 @@
         "start",
         "/home/cy023/dev/work/core/binsight",
         "--ir",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
         "--quality",
         "showcase"
       ]
@@ -59,17 +59,20 @@
     "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
   },
   "update": {
-    "status": "current",
+    "status": "update_available",
     "installedVersion": "3.3.4",
-    "availableVersion": "3.3.4",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-06T09:02:14.861Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-08T16:59:55.067Z",
+    "source": "network",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.4 → 3.3.5. A newer release is available. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
   },
   "visualReview": "not-requested",
-  "durationMs": 2809,
+  "durationMs": 3074,
   "browserCheck": {
     "requested": true,
     "ran": true

@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "architecture",
   "quality": "showcase",
-  "startedAt": "2026-12-07T17:21:47.741Z",
+  "startedAt": "2026-12-08T16:59:54.993Z",
   "specification": {
-    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
-    "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
-    "bytes": 13289
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
+    "sha256": "63483bf65e4451ea14a6d4f6891cd0f3bc8b94c181c1ab27bbc639b087f50fcc",
+    "bytes": 13628
   },
   "artifact": {
-    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
-    "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
-    "bytes": 979634
+    "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
+    "sha256": "8421cd1ae241b3f120d130442c7e5623cbce43e8cf97796e2579834a9bdfffa8",
+    "bytes": 980066
   },
   "stages": {
     "validate": {
@@ -27,8 +27,8 @@
         "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
         "--quality",
         "showcase",
         "--repo-root",
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
-          "bytes": 13289
+          "sha256": "63483bf65e4451ea14a6d4f6891cd0f3bc8b94c181c1ab27bbc639b087f50fcc",
+          "bytes": 13628
         },
         "validation": {
           "checksPassed": 9,
@@ -56,14 +56,14 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 670,
+      "durationMs": 686,
       "command": [
         "/snap/code/283/usr/share/code/code",
         "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
         "deliver",
         "architecture",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
         "--quality",
         "showcase",
         "--repo-root",
@@ -72,19 +72,19 @@
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "4c9de5cb-ebe2-4650-864b-c36c47b44e26",
+        "receiptId": "1d7adfd2-8f65-4434-bf5f-c354d197b610",
         "ok": true,
         "command": "deliver",
         "type": "architecture",
-        "input": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
-        "output": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "input": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
+        "output": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
         "specification": {
-          "sha256": "47906fb65476672cc37562670969d64cfa51fda4639e5a1390b3f78490c79da8",
-          "bytes": 13289
+          "sha256": "63483bf65e4451ea14a6d4f6891cd0f3bc8b94c181c1ab27bbc639b087f50fcc",
+          "bytes": 13628
         },
         "artifact": {
-          "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
-          "bytes": 979634
+          "sha256": "8421cd1ae241b3f120d130442c7e5623cbce43e8cf97796e2579834a9bdfffa8",
+          "bytes": 980066
         },
         "validation": {
           "checksPassed": 9,
@@ -97,7 +97,7 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/cy023/binsight",
-          "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720",
+          "revision": "dba6bb617f2550617ce7f97c1f4d66209b16a308",
           "references": 25
         },
         "update": {
@@ -116,20 +116,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 146,
+      "durationMs": 162,
       "command": [
         "/snap/code/283/usr/share/code/code",
         "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
         "check",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "file": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
         "artifact": {
-          "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
-          "bytes": 979634
+          "sha256": "8421cd1ae241b3f120d130442c7e5623cbce43e8cf97796e2579834a9bdfffa8",
+          "bytes": 980066
         },
         "checks": [
           {
@@ -405,10 +405,10 @@
           "desktopReadability": {
             "budgetBasis": "recognized-declared-wide",
             "readerContract": "declared-wide-v1",
-            "availableDiagramWidth": 1184.3023255813953,
-            "actualBudgetPx": 1184.3023255813953,
-            "actualReaderWidth": 1214.3023255813953,
-            "desiredReaderWidth": 1214.3023255813953,
+            "availableDiagramWidth": 1198.235294117647,
+            "actualBudgetPx": 1198.235294117647,
+            "actualReaderWidth": 1228.235294117647,
+            "desiredReaderWidth": 1228.235294117647,
             "viewportCap": 1376,
             "limit": "source-size",
             "requestedTargetPx": 7.5,
@@ -417,33 +417,31 @@
             "hardFloorMet": true,
             "minimumOwner": {
               "kind": "edge",
-              "id": "climcp-to-scanners",
+              "id": "climcp-to-analyzer",
               "from": "cli_mcp",
-              "to": "async_scanners"
+              "to": "analyzer"
             },
-            "minimumSourceTextPx": 8.6,
+            "minimumSourceTextPx": 8.5,
             "minimumProjectedTextPx": 7.5,
             "semanticTextCount": 46
           },
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "4c9de5cb-ebe2-4650-864b-c36c47b44e26"
+        "deliveryReceiptId": "1d7adfd2-8f65-4434-bf5f-c354d197b610"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1802,
+      "durationMs": 2046,
       "command": [
         "/snap/code/283/usr/share/code/code",
         "/home/cy023/dev/dotfiles/ai/vendor/archify/archify/bin/archify.mjs",
         "browser-check",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
         "--json",
-        "--require-provenance",
-        "--out-dir",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2"
+        "--require-provenance"
       ],
       "execution": "in-process",
       "receipt": {
@@ -454,11 +452,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "4c9de5cb-ebe2-4650-864b-c36c47b44e26",
+        "deliveryReceiptId": "1d7adfd2-8f65-4434-bf5f-c354d197b610",
         "artifact": {
-          "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/binsight-overview.html",
-          "sha256": "8327d0eebe586dc6daa5f7e4632d892d0d3d52c50fa8fa696e1f3c510362c0da",
-          "bytes": 979634
+          "path": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.html",
+          "sha256": "8421cd1ae241b3f120d130442c7e5623cbce43e8cf97796e2579834a9bdfffa8",
+          "bytes": 980066
         },
         "state": {
           "detail": "read",
@@ -500,16 +498,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 7.59941089837997,
+              "minimumProjectedNodeTextPx": 7.511045655375552,
               "minimumProjectedNonEdgeTextPx": 7.952871870397644,
-              "minimumProjectedEdgeTextPx": 7.59941089837997,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 7.511045655375552,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -552,16 +550,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 7.947717231222386,
+              "minimumProjectedNodeTextPx": 7.855301914580266,
               "minimumProjectedNonEdgeTextPx": 8.31737849779087,
-              "minimumProjectedEdgeTextPx": 7.947717231222386,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 7.855301914580266,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -604,16 +602,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNodeTextPx": 8.5,
               "minimumProjectedNonEdgeTextPx": 9,
-              "minimumProjectedEdgeTextPx": 8.6,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 8.5,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -656,16 +654,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNodeTextPx": 8.5,
               "minimumProjectedNonEdgeTextPx": 9,
-              "minimumProjectedEdgeTextPx": 8.6,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 8.5,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -761,16 +759,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 7.59941089837997,
+              "minimumProjectedNodeTextPx": 7.511045655375552,
               "minimumProjectedNonEdgeTextPx": 7.952871870397644,
-              "minimumProjectedEdgeTextPx": 7.59941089837997,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 7.511045655375552,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -813,16 +811,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 7.947717231222386,
+              "minimumProjectedNodeTextPx": 7.855301914580266,
               "minimumProjectedNonEdgeTextPx": 8.31737849779087,
-              "minimumProjectedEdgeTextPx": 7.947717231222386,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 7.855301914580266,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -865,16 +863,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNodeTextPx": 8.5,
               "minimumProjectedNonEdgeTextPx": 9,
-              "minimumProjectedEdgeTextPx": 8.6,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 8.5,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -917,16 +915,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNodeTextPx": 8.5,
               "minimumProjectedNonEdgeTextPx": 9,
-              "minimumProjectedEdgeTextPx": 8.6,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 8.5,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -974,16 +972,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 7.59941089837997,
+              "minimumProjectedNodeTextPx": 7.511045655375552,
               "minimumProjectedNonEdgeTextPx": 7.952871870397644,
-              "minimumProjectedEdgeTextPx": 7.59941089837997,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 7.511045655375552,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -1026,16 +1024,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 7.947717231222386,
+              "minimumProjectedNodeTextPx": 7.855301914580266,
               "minimumProjectedNonEdgeTextPx": 8.31737849779087,
-              "minimumProjectedEdgeTextPx": 7.947717231222386,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 7.855301914580266,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -1078,16 +1076,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNodeTextPx": 8.5,
               "minimumProjectedNonEdgeTextPx": 9,
-              "minimumProjectedEdgeTextPx": 8.6,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 8.5,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -1130,16 +1128,16 @@
                 "viewBoxHeight": 844
               },
               "viewBoxWidth": 1358,
-              "minimumProjectedNodeTextPx": 8.6,
+              "minimumProjectedNodeTextPx": 8.5,
               "minimumProjectedNonEdgeTextPx": 9,
-              "minimumProjectedEdgeTextPx": 8.6,
-              "minimumProjectedNodeText": "Trace / Protocol 掃描",
+              "minimumProjectedEdgeTextPx": 8.5,
+              "minimumProjectedNodeText": "分析 / schemas validate",
               "minimumProjectedNodeTextDetail": "edge",
               "minimumProjectedNodeTextOwner": {
                 "kind": "edge",
-                "id": "climcp-to-scanners",
+                "id": "climcp-to-analyzer",
                 "from": "cli_mcp",
-                "to": "async_scanners"
+                "to": "analyzer"
               },
               "minimumRequiredNodeTextPx": 6,
               "readabilityOk": true,
@@ -1163,7 +1161,6 @@
           "contactSheet": null
         },
         "sidecars": {
-          "directory": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2",
           "receipt": "binsight-overview.browser-check.json",
           "files": []
         }
@@ -1176,14 +1173,14 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize.json",
-    "summaryReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.finalize-summary.json",
-    "browserCheckReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/review-2/binsight-overview.browser-check.json"
+    "receipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.finalize.json",
+    "summaryReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.finalize-summary.json",
+    "browserCheckReceipt": "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/binsight-overview.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "b718f074e5f3825dc4e8c2bba69b98400d4e9720",
+    "revision": "dba6bb617f2550617ce7f97c1f4d66209b16a308",
     "count": 25
   },
   "codeAnalysisOffer": {
@@ -1200,23 +1197,26 @@
         "start",
         "/home/cy023/dev/work/core/binsight",
         "--ir",
-        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261208-011517/candidate.json",
+        "/home/cy023/dev/work/core/binsight/.archify/architecture-binsight-overview-20261209-005901/candidate.json",
         "--quality",
         "showcase"
       ]
     },
     "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
   },
-  "finishedAt": "2026-12-07T17:21:50.550Z",
-  "durationMs": 2809,
+  "finishedAt": "2026-12-08T16:59:58.067Z",
+  "durationMs": 3074,
   "update": {
-    "status": "current",
+    "status": "update_available",
     "installedVersion": "3.3.4",
-    "availableVersion": "3.3.4",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-06T09:02:14.861Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-08T16:59:55.067Z",
+    "source": "network",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.4 → 3.3.5. A newer release is available. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
   }
 }
