@@ -8,7 +8,7 @@
 
 1. **命名與放置**：
    - 檔名一律為 `<mode-prefix>-<slug>.binsight.json`（前綴：`struct-`、`reg-`、`trace-`、`protocol-`）。
-   - `id` 建議採穩定命名（如 `corp-<team>-<device>-v1`），避免與同層其他檔案衝突（跨層優先序：`Workspace > BINSIGHT_SCHEMA_PATH / ~/.config/binsight/schemas > Built-in`）。
+   - `id` 建議採穩定命名（如 `myteam-<device>-v1`），避免與同層其他檔案衝突（跨層優先序：`Workspace > BINSIGHT_SCHEMA_PATH / ~/.config/binsight/schemas > Built-in`）。
 2. **靜態嚴格驗證（二選一，必須 `valid: true` 且 0 錯誤 0 警告）**：
    - CLI：`binsight schemas validate <path-to-schema.binsight.json> --strict --pretty`
    - MCP：呼叫 `binsight_validate_schema`（可直接傳 `schema` 物件做寫檔前預檢，或傳 `paths` 檢查磁碟檔案，加 `strict: true`）。
@@ -55,7 +55,7 @@
 ### A. `struct-view`（固定標頭／遙測結構）
 ```json
 {
-  "id": "corp-demo-header-v1",
+  "id": "example-demo-header-v1",
   "schemaVersion": "1.0",
   "mode": "struct-view",
   "name": "DEMO_HEADER",
@@ -77,7 +77,7 @@
 ### B. `registers`（硬體 IP 暫存器映射）
 ```json
 {
-  "id": "corp-demo-ip-v1",
+  "id": "example-demo-ip-v1",
   "schemaVersion": "1.0",
   "mode": "registers",
   "name": "DEMO_IP",
@@ -102,7 +102,7 @@
 ### C. `record-trace`（固定長度分頁紀錄／Ring Buffer）
 ```json
 {
-  "id": "corp-demo-trace-v1",
+  "id": "example-demo-trace-v1",
   "schemaVersion": "1.0",
   "mode": "record-trace",
   "name": "DEMO_TRACE",
@@ -130,7 +130,7 @@
 ### D. `protocol-analyze`（變長協定封包＋32-bit 規格圖）
 ```json
 {
-  "id": "corp-demo-proto-v1",
+  "id": "example-demo-proto-v1",
   "schemaVersion": "1.0",
   "mode": "protocol-analyze",
   "name": "DEMO_PROTO",

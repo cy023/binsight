@@ -56,7 +56,7 @@ Then in VS Code, run **Developer: Reload Window** (`Ctrl+Shift+P`).
 
 ## Standalone CLI & MCP Server (VS Code Independent)
 
-Binsight ships a standalone, zero-dependency single-command CLI (`binsight`) with built-in stdio **MCP Server** (`binsight mcp`) that shares the core engine with zero VS Code dependency. All 7 operations (`diagnose`, `read`, `search`, `trace`, `protocol`, `diff`, `schemas`) are available both as CLI subcommands and MCP tools:
+Binsight ships a standalone, zero-dependency single-command CLI (`binsight`) with built-in stdio **MCP Server** (`binsight mcp`) that shares the core engine with zero VS Code dependency. All 9 operations (`diagnose`, `read`, `search`, `trace`, `protocol`, `context`, `diff`, `schemas`, `validate`) are available both as CLI subcommands and MCP tools:
 
 ```bash
 # Offline install (no VS Code or npm required; installs to ~/.local/share/binsight & ~/.local/bin/binsight)
@@ -74,6 +74,7 @@ binsight read samples/struct-telemetry.bin --offset 0x00 --length 16 --pretty
 binsight search samples/struct-telemetry.bin "TELM" --mode text
 binsight trace samples/trace-storage-72b-8k.bin --schema builtin-repeat-72b-8k --block 1 --hide-empty
 binsight protocol samples/protocol-ufs-upiu.bin --schema builtin-protocol-ufs-upiu --anomalies
+binsight context samples/protocol-ufs-upiu.bin --index 2 --before 3 --after 2 --pretty
 binsight diff samples/struct-telemetry.bin samples/struct-telemetry-modified.hex
 binsight schemas --show-dirs --verbose --pretty
 binsight schemas validate schemas/ --strict --pretty
@@ -101,10 +102,14 @@ Custom `*.binsight.json` files placed in the following locations are automatical
 ## Verification & AI Continuation
 
 ```bash
-python3 scripts/verify-all.py      # Full verification: 22 backend/CLI/MCP/validator/worker suites, Webview, VSIX & CLI packaging + E2E validate/MCP smoke test
+python3 scripts/verify-all.py      # Full verification: 24 backend/CLI/MCP/validator/worker suites, Webview, VSIX & CLI packaging + E2E validate/MCP smoke test
 npm test                           # Backend/CLI/MCP + Webview frontend checks
 python3 scripts/vsix.py package    # Rebuild binsight-0.1.0.vsix
 python3 scripts/cli-pkg.py package # Rebuild binsight-cli-0.1.0.tgz
 ```
 
-For architecture details, schema governance, and development rules, see [AGENTS.md](AGENTS.md), [docs/SPEC.md](docs/SPEC.md), and [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md).
+For architecture details, schema governance, and development rules, see [AGENTS.md](AGENTS.md), [docs/SPEC.md](docs/SPEC.md), [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md), and [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md).
+
+## Acknowledgments
+
+Built in collaboration with **Antigravity** (Google DeepMind) across architecture design, implementation, testing, and documentation.

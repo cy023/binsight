@@ -3,7 +3,7 @@
   "displayName": "Binsight - Hardware Register & Binary Inspector",
   "description": "Offline Multi-Segment Hardware Register, Struct, Trace, and Protocol Binary Inspector for VS Code.",
   "version": "0.1.0",
-  "publisher": "local-dev",
+  "publisher": "cy023",
   "license": "MIT",
   "icon": "resources/icon.png",
   "engines": {

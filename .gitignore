@@ -5,3 +5,4 @@ __pycache__/
 samples/*.bak
 *.vsix
 binsight-cli-*.tgz
+.archify/

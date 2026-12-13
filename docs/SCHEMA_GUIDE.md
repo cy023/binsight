@@ -145,10 +145,12 @@ Webview、CLI 與 MCP 共用同一組同構核心模組：
      "expect": { "min": 3.0, "max": 3.6, "severity": "warn", "message": "VCC out of range ({VCC_RAIL_V} V)" }
    }
    ```
-2. **欄位 inline `rules[]`（異常觸發，自動綁定所屬欄位）**：與外層 `rules[]` 同語法，可省略 `field`。
-3. **外層 `rules[]`（跨欄位／暫存器／封包條件）**：
+2. **欄位 inline `checksum`（校驗和驗證）**：直接寫在 `entryField` 上，支援 `crc32`、`crc16_ccitt`、`crc16_modbus`、`sum8`、`sum16`、`xor8`（可選 `start`、`end`/`length`、`severity`、`message`，省略範圍時預設驗算 `[0 .. field.offset)`），不符時自動標亮該欄位。
+3. **欄位 inline `rules[]`（異常觸發，自動綁定所屬欄位）**：與外層 `rules[]` 同語法，可省略 `field`。
+4. **外層 `rules[]`（跨欄位／暫存器／封包條件）**：
    - 掛載層級：`schema`、`register`（`registers` 模式自動套用至每個 `count/stride` 與 `groups[]` 實例）、`variant`、`subVariant`、`payloadSchemas.*`。
    - 支援 `when` 表達式（含 `registers` 跨暫存器 `REG.FIELD` 點號語法）、選填 `highlightFields: [...]` 精準指定高亮欄位（避免前置守衛條件欄位一併標紅），以及 `useEngineered: true`。
+5. **協定交易關聯（`correlation`）**：在 `protocol-analyze` 根層級可選填 `correlation`（`tagOffset`、`tagSize`、`requestTypes`、`responseTypes`、`dataTypes`），供核心 `protocolAnalytics` 執行 `CMD↔DATA↔RESP` 交易配對與孤兒請求偵測（省略時預設套用 UFS UPIU 規則）。
 
 ---
 
@@ -184,10 +186,10 @@ flowchart LR
 | 層級 | 擴充機制 | 適用情境 |
 | :--- | :--- | :--- |
 | **L1. 宣告式欄位與轉換** | `enums`、`scale`/`valueOffset`、`qFormat`、`formula`、`unit`、`aiSummary`、`x-*` 私有中繼資料 | 單位換算、狀態對照、外部轉檔工具（SVD / SystemRDL）標註 |
-| **L2. 宣告式異常規則（`expect` / `rules[]`）** | 欄位 inline `expect`（正常範圍契約）、欄位 inline `rules[]`、以及外層 `{ field/offset, op, value }` 與 CSP 安全條件運算式 `{ when: "..." }`（支援 `REG.FIELD`、`highlightFields`、`useEngineered` 與 `{Field}` 訊息插值） | 全 5 模式統一標示異常欄位：單欄位範圍、多欄位 `&&`/`||`、跨暫存器檢查、位元遮罩（`BigInt`）、SCSI CDB（`subVariant.rules`）與 Payload（`payloadSchemas.*.rules`） |
-| **L3. 跨模式組合** | `embeddedProtocol`、`subVariants`、`payloadSchemas` | 巢狀協定與複合封包負載 |
+| **L2. 宣告式異常規則（`expect` / `checksum` / `rules[]`）** | 欄位 inline `expect`（正常範圍契約）、`checksum`（CRC/Sum/XOR）、欄位 inline `rules[]`，以及外層 `{ field/offset, op, value }` 與 CSP 安全條件運算式 `{ when: "..." }`（支援 `REG.FIELD`、`highlightFields`、`useEngineered` 與 `{Field}` 訊息插值） | 全 5 模式統一標示異常欄位：單欄位範圍、校驗和、多欄位 `&&`/`||`、跨暫存器檢查、位元遮罩（`BigInt`）、SCSI CDB（`subVariant.rules`）與 Payload（`payloadSchemas.*.rules`） |
+| **L3. 跨模式組合與流分析** | `embeddedProtocol`、`subVariants`、`payloadSchemas`、`correlation` | 巢狀協定、複合封包負載，以及 `traceAnalytics`（Ring Buffer Wrap-around／延遲分位數）與 `protocolAnalytics`（`CMD↔DATA↔RESP` 交易關聯） |
 
-> **刻意取捨（保持極致輕量與安全）**：不載入工作區動態 JS 外掛、不引入巢狀 JSON 規則語法（以 `when` 取代）、不在核心掃描器內建有狀態跨封包狀態機（交給 CLI `diagnose --flow` 或外部 AI Agent 透過 MCP 分析）、不做執行期多檔 `extends` 繼承與獨立 Layout 檔。
+> **刻意取捨（保持極致輕量與安全）**：不載入工作區動態 JS 外掛、不引入巢狀 JSON 規則語法（以 `when` 取代）、不在單筆 `rules[]` 引擎內建可程式化跨封包狀態機（固定模式的流分析由內建 `traceAnalytics` / `protocolAnalytics` 處理，更複雜的因果推論則透過 CLI `context`／MCP `binsight_context_window` 交由 AI Agent 分析）、不做執行期多檔 `extends` 繼承與獨立 Layout 檔。
 
 ---
 
