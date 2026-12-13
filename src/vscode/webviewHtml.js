@@ -26,6 +26,7 @@ const STYLE_FILES = [
 
 const SCRIPT_FILES = [
   {root: 'core', rel: 'codec.js'},
+  {root: 'core', rel: 'rules.js'},
   {root: 'media', rel: 'core/protocolRenderer.js'},
   {root: 'media', rel: 'core/ui.js'},
   {root: 'media', rel: 'core.js'},
@@ -75,15 +76,41 @@ function getWebviewHtml(context, webview, initialReport) {
   const serializedReport = JSON.stringify(compactReport).replace(/</g, '\\u003c');
   const template = fs.readFileSync(path.join(mediaDir, 'webview.html'), 'utf8');
 
-  return template.replaceAll('{{CSP_SOURCE}}', webview.cspSource)
-      .replaceAll('{{NONCE}}', nonce)
-      .replaceAll('{{STYLES}}', stylesHtml)
-      .replaceAll('{{TITLE_FILE_NAME}}', escapeHtml(initialReport.fileName))
-      .replaceAll('{{FILE_PATH}}', escapeHtml(initialReport.filePath))
-      .replaceAll('{{FILE_NAME}}', escapeHtml(initialReport.fileName))
-      .replaceAll('{{FORMATTED_SIZE}}', escapeHtml(initialReport.formattedSize))
-      .replaceAll('{{SERIALIZED_REPORT}}', serializedReport)
-      .replaceAll('{{SCRIPTS}}', scriptsHtml);
+  return template.replaceAll('{{CSP_SOURCE}}', () => String(webview.cspSource || ''))
+      .replaceAll('{{NONCE}}', () => nonce)
+      .replaceAll('{{STYLES}}', () => stylesHtml)
+      .replaceAll('{{TITLE_FILE_NAME}}', () => escapeHtml(initialReport.fileName))
+      .replaceAll('{{FILE_PATH}}', () => escapeHtml(initialReport.filePath))
+      .replaceAll('{{FILE_NAME}}', () => escapeHtml(initialReport.fileName))
+      .replaceAll('{{FORMATTED_SIZE}}', () => escapeHtml(initialReport.formattedSize))
+      .replaceAll('{{SERIALIZED_REPORT}}', () => serializedReport)
+      .replaceAll('{{SCRIPTS}}', () => scriptsHtml);
 }
 
-module.exports = {getWebviewHtml, STYLE_FILES, SCRIPT_FILES};
+function getErrorWebviewHtml(filePath, errMessage) {
+  const safePath = escapeHtml(filePath || '');
+  const safeErr = escapeHtml(errMessage || 'Unknown error');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+  <title>Binsight Error</title>
+  <style>
+    body { font-family: var(--vscode-font-family, sans-serif); color: var(--vscode-foreground, #ccc); background: var(--vscode-editor-background, #1e1e1e); padding: 24px; line-height: 1.5; }
+    .box { max-width: 720px; border: 1px solid var(--vscode-editorError-foreground, #f14c4c); border-radius: 6px; padding: 16px 20px; background: rgba(241, 76, 76, 0.08); }
+    h2 { margin: 0 0 8px 0; font-size: 16px; color: var(--vscode-editorError-foreground, #f14c4c); }
+    code { font-family: var(--vscode-editor-font-family, monospace); word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Binsight failed to open file</h2>
+    <p><strong>File:</strong> <code>${safePath}</code></p>
+    <p><strong>Error:</strong> <code>${safeErr}</code></p>
+  </div>
+</body>
+</html>`;
+}
+
+module.exports = {getWebviewHtml, getErrorWebviewHtml, STYLE_FILES, SCRIPT_FILES};

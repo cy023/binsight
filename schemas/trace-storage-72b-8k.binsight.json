@@ -137,7 +137,12 @@
             "2": "CHECK_COND (0x02)",
             "8": "BUSY (0x08)"
           },
-          "description": "Completion status"
+          "description": "Completion status",
+          "expect": {
+            "eq": 0,
+            "severity": "error",
+            "message": "I/O completion error (STATUS={STATUS})"
+          }
         },
         {
           "name": "TAG_ID",

@@ -407,3 +407,33 @@
 .reg-card.pinned-card {
   border-left: 3px solid var(--warn);
 }
+
+/* Register Card & Bit Grid Field-Level Anomaly Highlights */
+.reg-card.reg-anom-error {
+  border-color: var(--diff);
+}
+
+.reg-card.reg-anom-warn {
+  border-color: var(--warn);
+}
+
+.reg-card.reg-anom-info {
+  border-color: var(--accent);
+}
+
+.bit-cell.bit-anom-error {
+  border-color: var(--diff);
+  background: rgba(241, 76, 76, 0.22);
+  color: var(--diff);
+}
+
+.bit-cell.bit-anom-warn {
+  border-color: var(--warn);
+  background: rgba(204, 167, 0, 0.22);
+  color: var(--warn);
+}
+
+.bit-cell.bit-anom-info {
+  border-color: var(--accent);
+  background: rgba(55, 148, 255, 0.18);
+}

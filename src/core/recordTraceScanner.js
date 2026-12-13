@@ -1,6 +1,6 @@
 const fs = require('fs');
 const {resolveBinaryPath, readDiscriminatorHex, readDiskWithOverlay, getEffectiveSize} = require('./binaryIo');
-const {evaluateEntryRules} = require('./rules');
+const {evaluateEntryRules, hasFieldRules} = require('./rules');
 
 /**
  * High-performance paged query for Record Trace (supports 64MB+ files with block padding).
@@ -124,7 +124,8 @@ function queryRepeatEntries(filePath, schema, options = {}) {
       if (hideSkipped && variant.skip) return;
       if (typeFilter !== 'all' && typeHex !== typeFilter) return;
 
-      const hasRules = schemaHasRules || (Array.isArray(variant.rules) && variant.rules.length > 0);
+      const hasRules = schemaHasRules || (Array.isArray(variant.rules) && variant.rules.length > 0) ||
+          hasFieldRules(variant.fields);
       let ruleEval = null;
       let bytes = null;
       if (hasRules || anomaliesOnly) {

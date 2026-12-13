@@ -32,15 +32,22 @@ const ALLOWED_ROOT_BY_MODE = {
 const ALLOWED_MATCH = new Set(['filePatterns', 'magic']);
 const ALLOWED_MAGIC = new Set(['offset', 'hex']);
 const ALLOWED_AI_SUMMARY = new Set(['includeFields', 'excludeFields']);
-const ALLOWED_RULE = new Set(['name', 'when', 'field', 'offset', 'size', 'msb', 'lsb', 'op', 'value', 'severity', 'message']);
+const ALLOWED_RULE = new Set([
+  'name', 'when', 'field', 'offset', 'size', 'msb', 'lsb', 'op', 'value', 'severity', 'message', 'highlightFields',
+  'useEngineered'
+]);
+const ALLOWED_EXPECT = new Set(['eq', 'min', 'max', 'in', 'severity', 'message', 'useEngineered']);
 const ALLOWED_BITFIELD = new Set([
-  'name', 'bits', 'type', 'reserved', 'allowOverlap', 'scale', 'valueOffset', 'unit', 'qFormat', 'formula', 'description', 'enums'
+  'name', 'bits', 'type', 'reserved', 'allowOverlap', 'scale', 'valueOffset', 'unit', 'qFormat', 'formula', 'description',
+  'enums', 'expect', 'rules'
 ]);
 const ALLOWED_ENTRY_FIELD = new Set([
-  'name', 'offset', 'size', 'endianness', 'type', 'allowOverlap', 'scale', 'valueOffset', 'unit', 'qFormat', 'formula', 'description', 'enums'
+  'name', 'offset', 'size', 'endianness', 'type', 'allowOverlap', 'scale', 'valueOffset', 'unit', 'qFormat', 'formula',
+  'description', 'enums', 'expect', 'rules'
 ]);
 const ALLOWED_REGISTER = new Set([
-  'name', 'offset', 'size', 'count', 'stride', 'access', 'resetValue', 'allowOverlap', 'type', 'description', 'fields'
+  'name', 'offset', 'size', 'count', 'stride', 'access', 'resetValue', 'allowOverlap', 'type', 'description', 'fields',
+  'rules'
 ]);
 const ALLOWED_GROUP = new Set(['name', 'offset', 'count', 'stride', 'allowOverlap', 'description', 'registers']);
 const ALLOWED_DISC = new Set(['offset', 'size', 'mask']);
@@ -75,6 +82,68 @@ function parseBigStrict(val) {
     if (/^-?\d+$/.test(s)) return BigInt(s);
   }
   return null;
+}
+
+function parseRuleNumStrict(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const s = val.trim();
+    if (/^-?0x[0-9a-f]+$/i.test(s)) {
+      return s.startsWith('-') ? -parseInt(s.slice(1), 16) : parseInt(s, 16);
+    }
+    if (/^-?\d+(?:\.\d+)?$/.test(s)) return Number(s);
+  }
+  return null;
+}
+
+function sanitizeRegAlias(name) {
+  return String(name || '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+function validateFieldExpect(expect, locPath, fieldName, rep) {
+  if (expect === undefined || expect === null) return;
+  if (typeof expect !== 'object' || Array.isArray(expect)) {
+    rep.error('EXPECT_INVALID', locPath, fieldName || 'expect', `"expect" on "${fieldName || locPath}" must be an object.`);
+    return;
+  }
+  checkAllowedKeys(expect, ALLOWED_EXPECT, locPath, rep);
+  const hasEq = expect.eq !== undefined;
+  const hasMin = expect.min !== undefined;
+  const hasMax = expect.max !== undefined;
+  const hasIn = expect.in !== undefined;
+  if (!hasEq && !hasMin && !hasMax && !hasIn) {
+    rep.error(
+        'EXPECT_EMPTY', locPath, fieldName || 'expect',
+        `"expect" on "${fieldName || locPath}" must define at least one of: eq, min, max, in.`);
+  }
+  if (expect.severity !== undefined && !VALID_SEVERITIES.has(String(expect.severity))) {
+    rep.warn(
+        'RULE_INVALID_SEVERITY', `${locPath}.severity`, String(expect.severity),
+        `Unknown expect severity "${expect.severity}"; expected error, warn, or info.`);
+  }
+  if (hasEq && parseRuleNumStrict(expect.eq) === null) {
+    rep.error('EXPECT_VALUE_INVALID', `${locPath}.eq`, fieldName || 'eq', `"expect.eq" on "${fieldName || locPath}" must be a number or hex string.`);
+  }
+  const minVal = hasMin ? parseRuleNumStrict(expect.min) : null;
+  const maxVal = hasMax ? parseRuleNumStrict(expect.max) : null;
+  if (hasMin && minVal === null) {
+    rep.error('EXPECT_VALUE_INVALID', `${locPath}.min`, fieldName || 'min', `"expect.min" on "${fieldName || locPath}" must be a number or hex string.`);
+  }
+  if (hasMax && maxVal === null) {
+    rep.error('EXPECT_VALUE_INVALID', `${locPath}.max`, fieldName || 'max', `"expect.max" on "${fieldName || locPath}" must be a number or hex string.`);
+  }
+  if (minVal !== null && maxVal !== null && minVal > maxVal) {
+    rep.error(
+        'EXPECT_RANGE_INVALID', locPath, fieldName || 'min',
+        `"expect" range on "${fieldName || locPath}" has min (${minVal}) > max (${maxVal}).`);
+  }
+  if (hasIn) {
+    if (!Array.isArray(expect.in) || expect.in.length === 0 || expect.in.some((v) => parseRuleNumStrict(v) === null)) {
+      rep.error(
+          'EXPECT_VALUE_INVALID', `${locPath}.in`, fieldName || 'in',
+          `"expect.in" on "${fieldName || locPath}" must be a non-empty array of numbers or hex strings.`);
+    }
+  }
 }
 
 function parseBitSpec(bits) {
@@ -195,6 +264,11 @@ function validateBitFieldList(fields, maxBits, locPath, parentAllowOverlap, rep,
       spans.push({name: bf.name || `#${idx}`, msb: spec.msb, lsb: spec.lsb, allow: Boolean(bf.allowOverlap), path: p});
     }
     validateCodecProps(bf, spec.msb - spec.lsb + 1, p, rep);
+    validateFieldExpect(bf.expect, `${p}.expect`, bf.name, rep);
+    if (bf.rules !== undefined) {
+      const bfScope = bf.name ? new Set([bf.name]) : null;
+      validateRulesList(bf.rules, `${p}.rules`, bfScope, rep, {implicitField: bf.name || null});
+    }
   });
 
   spans.sort((a, b) => a.lsb - b.lsb || a.msb - b.msb);
@@ -245,6 +319,11 @@ function validateEntryFields(fields, locPath, maxByteSpan, parentAllowOverlap, r
     }
     spans.push({name: f.name || `#${idx}`, start: off, end: off + size, allow: Boolean(f.allowOverlap), path: p});
     validateCodecProps(f, size * 8, p, rep);
+    validateFieldExpect(f.expect, `${p}.expect`, f.name, rep);
+    if (f.rules !== undefined) {
+      const fScope = f.name ? new Set([f.name]) : null;
+      validateRulesList(f.rules, `${p}.rules`, fScope, rep, {implicitField: f.name || null});
+    }
   });
 
   spans.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -261,8 +340,9 @@ function validateEntryFields(fields, locPath, maxByteSpan, parentAllowOverlap, r
   }
 }
 
-function validateRulesList(rules, locPath, knownFields, rep) {
+function validateRulesList(rules, locPath, knownFields, rep, opts = {}) {
   if (!Array.isArray(rules)) return;
+  const implicitField = opts.implicitField || null;
   rules.forEach((rule, idx) => {
     const p = `${locPath}[${idx}]`;
     if (!rule || typeof rule !== 'object') {
@@ -294,7 +374,8 @@ function validateRulesList(rules, locPath, knownFields, rep) {
         }
       }
     } else {
-      if (!rule.field && rule.offset === undefined) {
+      const targetField = rule.field || implicitField;
+      if (!targetField && rule.offset === undefined) {
         rep.error('RULE_TARGET_MISSING', p, rule.name || 'rules', `Rule at ${p} must specify "when", "field", or "offset".`);
       }
       if (rule.op !== undefined && !VALID_RULE_OPS.has(String(rule.op))) {
@@ -302,11 +383,11 @@ function validateRulesList(rules, locPath, knownFields, rep) {
             'RULE_UNKNOWN_OP', `${p}.op`, String(rule.op),
             `Unsupported rule op "${rule.op}". Expected one of: ${[...VALID_RULE_OPS].join(', ')}.`);
       }
-      if (rule.value === undefined || parseBigStrict(rule.value) === null) {
+      if (rule.value === undefined || parseRuleNumStrict(rule.value) === null) {
         rep.error('RULE_VALUE_INVALID', `${p}.value`, String(rule.value), `Rule at ${p} requires a numeric or hex "value".`);
       }
-      if (rule.field && knownFields && !knownFields.has(rule.field)) {
-        rep.error('RULE_FIELD_NOT_FOUND', `${p}.field`, rule.field, `Rule references unknown field "${rule.field}".`);
+      if (targetField && knownFields && !knownFields.has(targetField)) {
+        rep.error('RULE_FIELD_NOT_FOUND', `${p}.field`, targetField, `Rule references unknown field "${targetField}".`);
       }
       if (rule.msb !== undefined || rule.lsb !== undefined) {
         const sz = parseNumStrict(rule.size) || 4;
@@ -318,8 +399,25 @@ function validateRulesList(rules, locPath, knownFields, rep) {
       }
     }
 
+    if (rule.highlightFields !== undefined) {
+      if (!Array.isArray(rule.highlightFields) ||
+          rule.highlightFields.some((hf) => typeof hf !== 'string' || !hf.trim())) {
+        rep.error(
+            'RULE_HIGHLIGHT_INVALID', `${p}.highlightFields`, 'highlightFields',
+            `Rule "highlightFields" at ${p} must be an array of non-empty field names.`);
+      } else if (knownFields) {
+        for (const hf of rule.highlightFields) {
+          if (!knownFields.has(hf)) {
+            rep.error(
+                'RULE_FIELD_NOT_FOUND', `${p}.highlightFields`, hf,
+                `Rule highlightFields references unknown field "${hf}".`);
+          }
+        }
+      }
+    }
+
     if (typeof rule.message === 'string' && knownFields) {
-      for (const m of rule.message.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)) {
+      for (const m of rule.message.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\}/g)) {
         if (!knownFields.has(m[1])) {
           rep.warn(
               'RULE_MSG_FIELD_UNKNOWN', `${p}.message`, m[1],
@@ -427,8 +525,14 @@ function validateBinsightSchema(raw) {
         }
       }
       allKnownFieldOrRegNames.add(itemName);
+      const alias = sanitizeRegAlias(itemName);
+      if (alias) allKnownFieldOrRegNames.add(alias);
       for (const bf of reg.fields || []) {
-        if (bf?.name) allKnownFieldOrRegNames.add(bf.name);
+        if (bf?.name) {
+          allKnownFieldOrRegNames.add(bf.name);
+          allKnownFieldOrRegNames.add(`${itemName}.${bf.name}`);
+          if (alias) allKnownFieldOrRegNames.add(`${alias}.${bf.name}`);
+        }
       }
       expandedSpans.push({
         name: itemName,
@@ -463,6 +567,11 @@ function validateBinsightSchema(raw) {
       }
       if ([1, 2, 4, 8].includes(size)) {
         validateBitFieldList(reg.fields, size * 8, `${p}.fields`, rootAllowOverlap || Boolean(reg.allowOverlap), rep);
+      }
+      if (reg.rules !== undefined) {
+        const regBfNames = new Set((reg.fields || []).map((bf) => bf?.name).filter(Boolean));
+        if (reg.name) regBfNames.add(reg.name);
+        validateRulesList(reg.rules, `${p}.rules`, regBfNames, rep);
       }
       for (let c = 0; c < count; c++) {
         const off = baseOff + c * (stride || size || 4);
@@ -502,6 +611,11 @@ function validateBinsightSchema(raw) {
           validateBitFieldList(
               reg.fields, rSize * 8, `${rp}.fields`,
               rootAllowOverlap || Boolean(grp.allowOverlap) || Boolean(reg.allowOverlap), rep);
+        }
+        if (reg.rules !== undefined) {
+          const regBfNames = new Set((reg.fields || []).map((bf) => bf?.name).filter(Boolean));
+          if (reg.name) regBfNames.add(reg.name);
+          validateRulesList(reg.rules, `${rp}.rules`, regBfNames, rep);
         }
       });
       const gStride = grp.stride !== undefined ? parseNumStrict(grp.stride) : Math.max(4, singleSpan);

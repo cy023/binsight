@@ -93,6 +93,27 @@ const TOOLS = [
     name: 'binsight_list_schemas',
     description: 'List all available built-in, user global, and workspace *.binsight.json schemas.',
     inputSchema: {type: 'object', properties: {workspaceDir: {type: 'string'}}}
+  },
+  {
+    name: 'binsight_validate_schema',
+    description:
+        'Validate *.binsight.json file(s)/directories on disk or an inline Schema 1.0 JSON object before saving (strict mode treats warnings as errors).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paths: {
+          type: 'array',
+          items: {type: 'string'},
+          description: 'Optional list of *.binsight.json file or directory paths to validate'
+        },
+        schema: {
+          type: 'object',
+          description: 'Optional inline Schema 1.0 JSON object to validate in-memory without writing to disk'
+        },
+        strict: {type: 'boolean', description: 'When true, any warning causes valid=false (default false)'},
+        workspaceDir: {type: 'string', description: 'Optional workspace directory when paths and schema are omitted'}
+      }
+    }
   }
 ];
 
@@ -112,6 +133,8 @@ async function handleToolCall(name, args = {}) {
       return actions.diffBaseline(args);
     case 'binsight_list_schemas':
       return actions.listSchemas(args);
+    case 'binsight_validate_schema':
+      return actions.validateSchemas(args);
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

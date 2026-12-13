@@ -38,7 +38,14 @@
       "type": "int",
       "formula": "(x * 0.0625) - 40",
       "unit": "C",
-      "description": "12-bit sensor raw -> Celsius"
+      "description": "12-bit sensor raw -> Celsius",
+      "expect": {
+        "min": -10,
+        "max": 85,
+        "useEngineered": true,
+        "severity": "error",
+        "message": "NAND temperature out of -10..85 C operating range ({NAND_TEMP_RAW} C)"
+      }
     },
     {
       "name": "FEATURE_MASK",
@@ -62,7 +69,13 @@
       "size": 4,
       "type": "float",
       "unit": "V",
-      "description": "Core supply voltage (IEEE 754 float32)"
+      "description": "Core supply voltage (IEEE 754 float32)",
+      "expect": {
+        "min": 3.0,
+        "max": 3.6,
+        "severity": "warn",
+        "message": "Core VCC rail out of 3.0..3.6 V nominal range ({VCC_RAIL_V} V)"
+      }
     },
     {
       "name": "HEALTH_STATE",
@@ -74,7 +87,12 @@
         "1": "DEGRADED",
         "2": "CRITICAL"
       },
-      "description": "Overall health status"
+      "description": "Overall health status",
+      "expect": {
+        "eq": 0,
+        "severity": "error",
+        "message": "Storage health degraded or critical ({HEALTH_STATE})"
+      }
     },
     {
       "name": "WEAR_LEVEL_PCT",

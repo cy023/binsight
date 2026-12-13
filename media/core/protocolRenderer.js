@@ -1,5 +1,12 @@
 (function() {
 const {readWordBigInt, extractBitfield, computeFieldRepresentations} = window.BinsightMath;
+const {
+  resolveProtocolPacketSpec,
+  resolveProtocolPayloadSchema: resolvePayloadSchema,
+  evaluateEntryRules,
+  buildFieldAnomalyMap
+} = window.BinsightRules;
+
 const toHex = (num, pad = 2) => '0x' + Number(num || 0).toString(16).toUpperCase().padStart(pad, '0');
 const escapeHtml = (str) =>
     String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -13,65 +20,12 @@ const PROTO_RULER_HTML = `
         <div class="proto-ruler-cell"><div>+3</div><div class="proto-bit-ticks"><span>7</span><span>0</span></div></div>
       </div>`;
 
-function resolveProtocolPacketSpec(bytes, protoSch) {
-  if (!Array.isArray(bytes) || !protoSch) return null;
-  const disc = protoSch.discriminator || {offset: 0, size: 1, mask: 0x3f};
-  const dOff = disc.offset || 0;
-  const dSize = disc.size || 1;
-  let raw = 0;
-  for (let i = 0; i < dSize && dOff + i < bytes.length; i++) {
-    raw |= bytes[dOff + i] << (i * 8);
-  }
-  const typeHex = '0x' + ((raw & (disc.mask ?? 0x3f)) >>> 0).toString(16).toUpperCase().padStart(2, '0');
-  const variant = protoSch.variants && protoSch.variants[typeHex];
-  if (!variant) return {typeHex, variant: null, title: `UNKNOWN (${typeHex})`, activeRows: []};
-
-  let activeRows = variant.rows || [];
-  let subLabel = '';
-  if (variant.subVariants) {
-    const subDisc = variant.subVariants.discriminator || {offset: 16, size: 1, mask: 0xff};
-    const sOff = subDisc.offset || 0;
-    const sSize = subDisc.size || 1;
-    if (sOff + sSize <= bytes.length) {
-      let rawSub = 0;
-      for (let i = 0; i < sSize; i++) rawSub |= bytes[sOff + i] << (i * 8);
-      const subHex = '0x' + ((rawSub & (subDisc.mask ?? 0xff)) >>> 0).toString(16).toUpperCase().padStart(2, '0');
-      const subVar = variant.subVariants.variants && variant.subVariants.variants[subHex];
-      if (subVar) {
-        subLabel = ` — ${subVar.name}`;
-        const byRow = new Map(activeRows.map((r) => [r.row, r]));
-        for (const sr of subVar.rows || []) byRow.set(sr.row, sr);
-        activeRows = Array.from(byRow.values()).sort((a, b) => a.row - b.row);
-      }
-    }
-  }
-  return {typeHex, variant, title: `${variant.name}${subLabel}`, activeRows};
-}
-
-function resolvePayloadSchema(headerBytes, variant, sch) {
-  if (!variant?.payloadRef || !sch?.payloadSchemas || !Array.isArray(headerBytes)) return null;
-  const ref = variant.payloadRef;
-  if (typeof ref === 'string') return sch.payloadSchemas[ref] || null;
-  if (ref.match) {
-    const mVal = headerBytes[ref.match.offset || 0];
-    if (Array.isArray(ref.match.values) && !ref.match.values.includes(mVal)) return null;
-  }
-  if (ref.byByte) {
-    const bVal = headerBytes[ref.byByte.offset || 0];
-    if (bVal !== undefined) {
-      const hexKey = '0x' + bVal.toString(16).toUpperCase().padStart(2, '0');
-      const targetKey = ref.byByte.map && ref.byByte.map[hexKey];
-      if (targetKey) return sch.payloadSchemas[targetKey] || null;
-    }
-  }
-  return null;
-}
-
 function renderProtocolWordGrid(bytes, activeRows, endian, opts = {}) {
   const hideRsvd = Boolean(opts.hideRsvd);
   const fieldQ = String(opts.fieldQ || '').trim().toLowerCase();
   const selectedField = opts.selectedField || null;
   const interactive = Boolean(opts.interactive);
+  const fieldAnomalies = opts.fieldAnomalies || null;
   const allDecoded = [];
 
   const wordRowsHtml =
@@ -93,20 +47,25 @@ function renderProtocolWordGrid(bytes, activeRows, endian, opts = {}) {
                       const matchesSearch = !fieldQ || (f.name || '').toLowerCase().includes(fieldQ) ||
                           (f.description || '').toLowerCase().includes(fieldQ);
                       const searchCls = fieldQ ? (matchesSearch ? 'search-match' : 'search-dim') : '';
+                      const anom = fieldAnomalies ? fieldAnomalies.get(f.name) : null;
+                      const anomCls = anom ? `field-anom-${anom.severity}` : '';
+                      const anomTip = anom ?
+                          '\n' + anom.hits.map((h) => `[${h.severity.toUpperCase()}] ${h.name}: ${h.message}`).join('\n') :
+                          '';
 
-                      allDecoded.push({row: r.row, byteOff: rowByteOffset, f, rep, matchesSearch});
+                      allDecoded.push({row: r.row, byteOff: rowByteOffset, f, rep, matchesSearch, anom});
 
                       if (hideRsvd && f.reserved) {
-                        return `<div class="proto-field-box rsvd-box ${searchCls}" style="grid-column: span ${
+                        return `<div class="proto-field-box rsvd-box ${searchCls} ${anomCls}" style="grid-column: span ${
                             span};"><span class="proto-fld-name">—</span></div>`;
                       }
 
                       const dataAttrs = interactive ? `data-proto-row="${r.row}" data-proto-msb="${f.msb}"` : '';
                       return `
-              <div class="proto-field-box ${f.reserved ? 'rsvd-box' : ''} ${isActive ? 'active' : ''} ${searchCls}"
+              <div class="proto-field-box ${f.reserved ? 'rsvd-box' : ''} ${isActive ? 'active' : ''} ${searchCls} ${anomCls}"
                    style="grid-column: span ${span};" ${dataAttrs}
                    title="${escapeHtml(f.name)} [${f.bits}] = ${escapeHtml(rep.hexStr)} — ${
-                          escapeHtml(f.description || '')}">
+                          escapeHtml(f.description || '')}${escapeHtml(anomTip)}">
                 <span class="proto-fld-name">${escapeHtml(f.name)}</span>
                 ${
                           rep.enumName ?
@@ -141,23 +100,34 @@ function renderEmbeddedProtocolDiagram(bytes, absBaseOffset, protoSch) {
   }
   const endian = protoSch.endianness || 'big';
   const offHex = toHex(absBaseOffset, 6);
-  const {gridHtml, allDecoded} = renderProtocolWordGrid(bytes, spec.activeRows, endian, {interactive: false});
+  const ruleEval = evaluateEntryRules(bytes, spec.variant, protoSch, endian, {subVariant: spec.subVariant});
+  const fieldAnomalies = buildFieldAnomalyMap(ruleEval.ruleHits, 'entry');
+  const {gridHtml, allDecoded} =
+      renderProtocolWordGrid(bytes, spec.activeRows, endian, {interactive: false, fieldAnomalies});
 
   const kvRowsHtml =
       allDecoded.filter((item) => !item.f.reserved)
           .map((item) => {
             const absOff = absBaseOffset + item.byteOff;
             const bitLbl = item.f.msb === item.f.lsb ? `[${item.f.msb}]` : `[${item.f.msb}:${item.f.lsb}]`;
+            const anomCls = item.anom ? `field-anom-${item.anom.severity}` : '';
+            const badge = item.anom && window.Binsight?.renderInlineAnomalyBadge ?
+                ` ${window.Binsight.renderInlineAnomalyBadge(item.anom)}` :
+                '';
             return `
-          <tr>
+          <tr class="${anomCls}">
             <td class="k" style="width:44%;"><span class="jump-offset-link" data-jump-file-offset="${
                 absOff}" data-jump-length="4" title="Jump to Hex Editor (@${
-                toHex(absOff, 6)})">DW${item.row} ${bitLbl}</span> <strong>${escapeHtml(item.f.name)}</strong></td>
+                toHex(absOff, 6)})">DW${item.row} ${bitLbl}</span> <strong>${escapeHtml(item.f.name)}</strong>${badge}</td>
             <td class="v">${escapeHtml(item.rep.enumName || item.rep.engineeredStr || item.rep.uintStr)} <span style="font-size:11px;color:var(--muted);">(${
                 escapeHtml(item.rep.hexStr)})</span></td>
           </tr>`;
           })
           .join('');
+
+  const hitsHtml = ruleEval.ruleHits.length > 0 && window.Binsight?.renderRuleHitsBox ?
+      window.Binsight.renderRuleHitsBox(ruleEval.ruleHits) :
+      '';
 
   return `
       <div class="term-box-hdr" style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
@@ -165,6 +135,7 @@ function renderEmbeddedProtocolDiagram(bytes, absBaseOffset, protoSch) {
       absBaseOffset}" data-jump-length="${bytes.length}" title="Jump to Hex Editor (@${offHex})">@${offHex}</span>, ${
       bytes.length} B)</span>
       </div>
+      ${hitsHtml}
       <div class="proto-diagram-pane size-compact" style="padding:0;border:none;background:transparent;">
         ${gridHtml}
       </div>

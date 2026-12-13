@@ -127,9 +127,28 @@ Binsight 統一使用單一標準設定檔 `*.binsight.json` 涵蓋全部 4 種�
 - 支援 `registers[]`（含 `count` / `stride` / `access` / `resetValue` / `allowOverlap` / `fields[]` bitfields）與 `groups[]`（多通道群組展開）。
 - `access`：`RW` \| `RO` \| `WO` \| `W1C` \| `RC`；`size` 限 `1 | 2 | 4 | 8`。
 
-#### E. 同構欄位解碼引擎（`src/core/codec.js`）
+#### E. 同構欄位解碼與規則引擎（`src/core/codec.js` + `src/core/rules.js`）
 
-Webview、CLI 與 MCP 共用同一支 `src/core/codec.js`，支援型別：`uint`、`int`、`hex`、`bin`、`float`（IEEE-754 16/32/64-bit）、`fixed`（`qFormat`: `Q`/`UQ`）、`scaled`（`scale` + `valueOffset`）、`ascii`、`utf16be`、`utf16le`、`enum`，以及 CSP 安全遞迴下降 `formula`（無 `eval`）。
+Webview、CLI 與 MCP 共用同一組同構核心模組：
+- `src/core/codec.js`：支援型別 `uint`、`int`、`hex`、`bin`、`float`（IEEE-754 16/32/64-bit）、`fixed`（`qFormat`: `Q`/`UQ`）、`scaled`（`scale` + `valueOffset`）、`ascii`、`utf16be`、`utf16le`、`enum`，以及 CSP 安全遞迴下降 `formula`（無 `eval`）。
+- `src/core/rules.js`：全 5 種檢視模式共用的異常規則評估器（`Struct View`、`Record Trace`、`Protocol Analyze`、`Registers` 及 `Hex Editor` Schema Overlay），並輸出欄位級歸屬（`fields[]`）供 UI 直接標亮異常欄位、位元格與 Byte 區段。
+
+##### 規則撰寫方式（純宣告式、容易插入）
+
+1. **欄位 inline `expect`（正常值契約，偏離即報異常）**：直接寫在任何 `entryField` 或 `bitField` 上，支援 `eq`、`min`、`max`、`in`，以及選填 `severity`（預設 `warn`）、`message`、`useEngineered`（`true` 時比對 `formula`/`scale`/`qFormat` 換算後數值）：
+   ```json
+   {
+     "name": "VCC_RAIL_V",
+     "offset": "0x1C",
+     "size": 4,
+     "type": "float",
+     "expect": { "min": 3.0, "max": 3.6, "severity": "warn", "message": "VCC out of range ({VCC_RAIL_V} V)" }
+   }
+   ```
+2. **欄位 inline `rules[]`（異常觸發，自動綁定所屬欄位）**：與外層 `rules[]` 同語法，可省略 `field`。
+3. **外層 `rules[]`（跨欄位／暫存器／封包條件）**：
+   - 掛載層級：`schema`、`register`（`registers` 模式自動套用至每個 `count/stride` 與 `groups[]` 實例）、`variant`、`subVariant`、`payloadSchemas.*`。
+   - 支援 `when` 表達式（含 `registers` 跨暫存器 `REG.FIELD` 點號語法）、選填 `highlightFields: [...]` 精準指定高亮欄位（避免前置守衛條件欄位一併標紅），以及 `useEngineered: true`。
 
 ---
 
@@ -165,7 +184,7 @@ flowchart LR
 | 層級 | 擴充機制 | 適用情境 |
 | :--- | :--- | :--- |
 | **L1. 宣告式欄位與轉換** | `enums`、`scale`/`valueOffset`、`qFormat`、`formula`、`unit`、`aiSummary`、`x-*` 私有中繼資料 | 單位換算、狀態對照、外部轉檔工具（SVD / SystemRDL）標註 |
-| **L2. 宣告式異常規則（`rules[]`）** | 簡單規則 `{ field/offset, op, value }` 與 CSP 安全條件運算式 `{ when: "..." }` + `{Field}` 訊息插值 | 單欄位、多欄位 `&&`/`||`、跨欄位比較、位元遮罩（內部 `BigInt` 避開 32-bit 溢位）、SCSI CDB（`subVariant.rules`）與 Payload（`payloadSchemas.*.rules`） |
+| **L2. 宣告式異常規則（`expect` / `rules[]`）** | 欄位 inline `expect`（正常範圍契約）、欄位 inline `rules[]`、以及外層 `{ field/offset, op, value }` 與 CSP 安全條件運算式 `{ when: "..." }`（支援 `REG.FIELD`、`highlightFields`、`useEngineered` 與 `{Field}` 訊息插值） | 全 5 模式統一標示異常欄位：單欄位範圍、多欄位 `&&`/`||`、跨暫存器檢查、位元遮罩（`BigInt`）、SCSI CDB（`subVariant.rules`）與 Payload（`payloadSchemas.*.rules`） |
 | **L3. 跨模式組合** | `embeddedProtocol`、`subVariants`、`payloadSchemas` | 巢狀協定與複合封包負載 |
 
 > **刻意取捨（保持極致輕量與安全）**：不載入工作區動態 JS 外掛、不引入巢狀 JSON 規則語法（以 `when` 取代）、不在核心掃描器內建有狀態跨封包狀態機（交給 CLI `diagnose --flow` 或外部 AI Agent 透過 MCP 分析）、不做執行期多檔 `extends` 繼承與獨立 Layout 檔。

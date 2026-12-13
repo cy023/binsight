@@ -391,6 +391,7 @@ const uiApi = window.BinsightUi.bindCoreUi(baseB);
 window.Binsight = {
   ...baseB,
   ...window.BinsightMath,
+  ...(window.BinsightRules || {}),
   ...window.BinsightProto,
   ...uiApi,
   modes: {}

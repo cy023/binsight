@@ -195,6 +195,45 @@ function evalFieldExpr(exprStr, xNum) {
   }
 }
 
+function decodeTypedFieldNumber(uValBig, fieldSpec, useEngineered = false) {
+  const f = fieldSpec || {};
+  const width = (f.msb !== null && f.msb !== undefined && f.lsb !== null && f.lsb !== undefined) ?
+      (f.msb - f.lsb + 1) :
+      ((f.size || 4) * 8);
+  const normType = String(f.type || 'uint').toLowerCase();
+  const sValBig = toSignedBigInt(uValBig, width);
+
+  let baseNum;
+  if (normType === 'float') {
+    const fltStr = decodeFloatFromBits(uValBig, width);
+    baseNum = fltStr !== null ? Number(fltStr) : Number(uValBig);
+  } else if (normType === 'int') {
+    baseNum = Number(sValBig);
+  } else {
+    baseNum = Number(uValBig);
+  }
+
+  if (!useEngineered) return baseNum;
+
+  if (f.qFormat) {
+    const m = String(f.qFormat).match(/^(U?)Q(\d+)\.(\d+)$/i);
+    if (m) {
+      const rawNum = m[1].toUpperCase() === 'U' ? Number(uValBig) : Number(sValBig);
+      return Number((rawNum / Math.pow(2, parseInt(m[3], 10))).toFixed(6));
+    }
+  }
+  if (f.formula) {
+    const exprRes = evalFieldExpr(f.formula, baseNum);
+    if (exprRes.ok && exprRes.value !== null && Number.isFinite(exprRes.value)) {
+      return exprRes.value;
+    }
+  }
+  if (f.scale !== null && f.scale !== undefined) {
+    return Number((baseNum * Number(f.scale) + Number(f.valueOffset || 0)).toFixed(6));
+  }
+  return baseNum;
+}
+
 function computeFieldRepresentations(uValBig, bf, endian) {
   const width = bf.msb - bf.lsb + 1;
   const hexStr = '0x' + uValBig.toString(16).toUpperCase().padStart(Math.ceil(width / 4), '0');
@@ -205,8 +244,21 @@ function computeFieldRepresentations(uValBig, bf, endian) {
   const fltRaw = decodeFloatFromBits(uValBig, width);
 
   let enumName = null;
-  if (bf.enums && Object.prototype.hasOwnProperty.call(bf.enums, Number(uValBig))) {
-    enumName = bf.enums[Number(uValBig)];
+  if (bf.enums) {
+    const uNum = Number(uValBig);
+    if (Object.prototype.hasOwnProperty.call(bf.enums, uNum)) {
+      enumName = bf.enums[uNum];
+    } else {
+      const hexLower = '0x' + uValBig.toString(16);
+      const hexUpper = '0x' + uValBig.toString(16).toUpperCase();
+      const hexPad2 = '0x' + uValBig.toString(16).toUpperCase().padStart(2, '0');
+      if (Object.prototype.hasOwnProperty.call(bf.enums, hexUpper)) enumName = bf.enums[hexUpper];
+      else if (Object.prototype.hasOwnProperty.call(bf.enums, hexPad2)) enumName = bf.enums[hexPad2];
+      else if (Object.prototype.hasOwnProperty.call(bf.enums, hexLower)) enumName = bf.enums[hexLower];
+      else if (Object.prototype.hasOwnProperty.call(bf.enums, hexPad2.toLowerCase())) {
+        enumName = bf.enums[hexPad2.toLowerCase()];
+      }
+    }
   }
 
   let engineeredStr = null;
@@ -326,7 +378,7 @@ function tokenizeRuleExpr(src) {
       i += raw.length;
       continue;
     }
-    const idMatch = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+    const idMatch = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/);
     if (idMatch) {
       const name = idMatch[0];
       if (name === 'true' || name === 'false') {
@@ -509,6 +561,7 @@ const api = {
   toSignedBigInt,
   decodeFloatFromBits,
   decodeAsciiFromBits,
+  decodeTypedFieldNumber,
   evalFieldExpr,
   parseRuleExprIdentifiers,
   evalRuleExpr,

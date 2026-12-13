@@ -12,6 +12,8 @@ const {
   updatePagination,
   initSplitResizer,
   renderRuleHitsBox,
+  renderInlineAnomalyBadge,
+  buildFieldAnomalyMap,
   updateAnomalyBar,
   findNextAnomalyMatch,
   getUiState,
@@ -70,16 +72,20 @@ function renderRepeatEntryDetail(ent, sch) {
   const variant = (sch.variants && sch.variants[ent.typeHex]) || sch.defaultVariant;
   const offHex = toHex(ent.fileOffset, 6);
 
+  const fieldMap = buildFieldAnomalyMap ? buildFieldAnomalyMap(ent.ruleHits) : new Map();
   const rows = (variant?.fields || [])
                    .map((f) => {
                      const val = decodeEntryFieldValue(ent.bytes, f, sch.endianness);
                      const fAbsOff = ent.fileOffset + (f.offset || 0);
                      const absHex = toHex(fAbsOff, 6);
+                     const anom = fieldMap.get(f.name) || null;
+                     const anomCls = anom ? `field-anom-${anom.severity}` : '';
+                     const anomBadge = anom && renderInlineAnomalyBadge ? ` ${renderInlineAnomalyBadge(anom)}` : '';
                      return `
-          <tr>
+          <tr class="${anomCls}">
             <td class="k" style="width:44%;"><span class="jump-offset-link" data-jump-file-offset="${
                          fAbsOff}" data-jump-length="${f.size || 1}" title="Member +${toHex(f.offset, 2)} · Jump to Hex Editor (@${
-                         absHex})">@${absHex}</span> <strong>${escapeHtml(f.name)}</strong></td>
+                         absHex})">@${absHex}</span> <strong>${escapeHtml(f.name)}</strong>${anomBadge}</td>
             <td class="v">${escapeHtml(val.decoded)} <span style="font-size:10.5px;color:var(--muted);">(${
                          escapeHtml(val.hex)})</span></td>
           </tr>`;

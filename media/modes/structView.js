@@ -10,12 +10,17 @@ const {
   getUiState,
   patchUiState,
   restoreSelectOption,
-  escapeHtml
+  escapeHtml,
+  evaluateStructRules,
+  renderRuleHitsBox,
+  renderInlineAnomalyBadge
 } = B;
 
 const slSchemaSelect = document.getElementById('sl-schema-select');
 const slOffsetInput = document.getElementById('sl-offset-input');
 const slEndianToggle = document.getElementById('sl-endian-toggle');
+const slAnomaliesOnly = document.getElementById('sl-anomalies-only');
+const slAnomalyBadge = document.getElementById('sl-anomaly-badge');
 const slSearchInput = document.getElementById('sl-search');
 let slBytes = (report.initialSegments && report.initialSegments[0]?.bytes) || [];
 let slBaselineBytes = null;
@@ -52,8 +57,29 @@ function renderStructView() {
       (schema.registers ||
        []).map((r) => ({name: r.name, offset: r.offset, size: r.size, type: 'hex', description: r.description}));
 
-  const filtered =
-      fields.filter((f) => !q || f.name.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q));
+  const ruleEval = schema.mode === 'struct-view' && evaluateStructRules ?
+      evaluateStructRules(slBytes, schema, endian) :
+      {severity: null, counts: {error: 0, warn: 0, info: 0}, ruleHits: [], fieldMap: new Map()};
+  const fieldMap = ruleEval.fieldMap || new Map();
+
+  if (slAnomalyBadge) {
+    const errCnt = ruleEval.counts?.error || 0;
+    const warnCnt = ruleEval.counts?.warn || 0;
+    const infoCnt = ruleEval.counts?.info || 0;
+    if (errCnt + warnCnt + infoCnt > 0) {
+      slAnomalyBadge.classList.remove('hidden');
+      slAnomalyBadge.className = `hud-chip ${errCnt > 0 ? 'anomaly-err' : warnCnt > 0 ? 'anomaly-warn' : ''}`;
+      slAnomalyBadge.textContent = errCnt + warnCnt > 0 ? `${errCnt} Err · ${warnCnt} Warn` : `${infoCnt} Info`;
+    } else {
+      slAnomalyBadge.classList.add('hidden');
+    }
+  }
+
+  const anomaliesOnly = Boolean(slAnomaliesOnly?.checked);
+  const filtered = fields.filter((f) => {
+    if (anomaliesOnly && !fieldMap.has(f.name)) return false;
+    return !q || f.name.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q);
+  });
 
   if (filtered.length === 0) {
     if (fields.length === 0 && B.renderEmptyState) {
@@ -74,14 +100,14 @@ function renderStructView() {
     } else if (B.renderEmptyState) {
       container.innerHTML = B.renderEmptyState({
         title: 'No Matching Struct Members',
-        description: `No fields match "${q}".`,
+        description: anomaliesOnly ? 'No struct fields triggered anomaly rules.' : `No fields match "${q}".`,
         actions: [{id: 'sl-empty-clear-filter', label: 'Clear Filter', primary: true}]
       });
       document.getElementById('sl-empty-clear-filter')?.addEventListener('click', () => {
-        if (slSearchInput) {
-          slSearchInput.value = '';
-          renderStructView();
-        }
+        if (slSearchInput) slSearchInput.value = '';
+        if (slAnomaliesOnly) slAnomaliesOnly.checked = false;
+        saveStructViewState();
+        renderStructView();
       });
     } else {
       container.innerHTML = '<p class="hint">No struct fields match your filter.</p>';
@@ -96,14 +122,17 @@ function renderStructView() {
             const absOff = baseOff + f.offset;
             const baseRes = slBaselineBytes ? decodeEntryFieldValue(slBaselineBytes, f, endian) : null;
             const isDiff = Boolean(baseRes && baseRes.hex !== res.hex);
+            const anom = fieldMap.get(f.name) || null;
+            const anomCls = anom ? `field-anom-${anom.severity}` : '';
+            const anomBadge = anom && renderInlineAnomalyBadge ? ` ${renderInlineAnomalyBadge(anom)}` : '';
             const relHex = B.toHex(f.offset, 2);
             const absHex = B.toHex(absOff, 4);
             return `
-          <tr class="${isDiff ? 'diff-baseline' : ''}">
+          <tr class="${isDiff ? 'diff-baseline' : ''} ${anomCls}">
             <td class="bf-mono"><span class="jump-offset-link" data-jump-file-offset="${absOff}" data-jump-length="${
                 f.size}" title="Member +${relHex} · Jump to Hex Editor (@${absHex})">@${absHex}</span></td>
             <td class="bf-mono">${f.size} B</td>
-            <td class="bf-mono"><strong>${escapeHtml(f.name)}</strong></td>
+            <td class="bf-mono"><strong>${escapeHtml(f.name)}</strong>${anomBadge}</td>
             <td class="bf-mono">${escapeHtml(res.hex)}</td>
             <td class="bf-mono" style="color:var(--accent);font-weight:600;">${escapeHtml(res.decoded)}${
                 isDiff ? ` <span class="diff-badge" title="Baseline: ${escapeHtml(baseRes.decoded)}">${
@@ -116,6 +145,7 @@ function renderStructView() {
 
   container.innerHTML = `
       <div class="term-box-hdr">${escapeHtml(schema.name)} (${schema.byteSpan} Bytes, ${endian.toUpperCase()})</div>
+      ${renderRuleHitsBox ? renderRuleHitsBox(ruleEval.ruleHits) : ''}
       <table class="data-table resizable-cols">
         <thead>
           <tr>
@@ -144,7 +174,12 @@ function requestStructViewSlice(syncEndian = false) {
 }
 
 function saveStructViewState() {
-  patchUiState({slSchemaId: slSchemaSelect?.value, slOffset: slOffsetInput?.value, slEndian: getSlEndian()});
+  patchUiState({
+    slSchemaId: slSchemaSelect?.value,
+    slOffset: slOffsetInput?.value,
+    slEndian: getSlEndian(),
+    slAnomaliesOnly: Boolean(slAnomaliesOnly?.checked)
+  });
 }
 
 let needsWorkingRefresh = false;
@@ -166,6 +201,10 @@ B.modes.structView = {
       saveStructViewState();
       renderStructView();
     });
+    slAnomaliesOnly?.addEventListener('change', () => {
+      saveStructViewState();
+      renderStructView();
+    });
     let slSearchTimer = null;
     slSearchInput?.addEventListener('input', () => {
       clearTimeout(slSearchTimer);
@@ -181,6 +220,7 @@ B.modes.structView = {
       needsReload = true;
     }
     if (ui.slEndian === 'little' || ui.slEndian === 'big') setSlEndian(ui.slEndian);
+    if (typeof ui.slAnomaliesOnly === 'boolean' && slAnomaliesOnly) slAnomaliesOnly.checked = ui.slAnomaliesOnly;
     pendingInitialReload = needsReload;
   },
   onActivate() {

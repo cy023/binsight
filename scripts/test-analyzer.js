@@ -520,6 +520,8 @@ async function runTests() {
       assert.strictEqual(matchBestConfigForFile(unknownBin, merged, []).matchedSchema, null, 'Unmatched file must return null -> Hex Editor');
       const unknownReport = await analyzeFile(unknownBin, [discWsDir]);
       assert.strictEqual(unknownReport.initialMode, 'hex-editor', 'Unmatched binary must open in hex-editor');
+      assert.strictEqual(unknownReport.initialProtocolResult, null, 'Unmatched binary must not run initial protocol scan');
+      assert.strictEqual(unknownReport.initialRepeatResult, null, 'Unmatched binary must not run initial trace scan');
 
       // CLI validate fails on invalid file and --strict fails on warning-only file
       const cliValBad = await executeCliCommand(['schemas', 'validate', path.join(discWsDir, 'c-bad.binsight.json')]);
@@ -546,7 +548,172 @@ async function runTests() {
       fs.rmSync(discUserDir, {recursive: true, force: true});
     }
 
-    console.log('\n✅ All 22 Binsight automated test suites passed!');
+    console.log('\n23. Testing Unified 5-Mode Rules (expect, inline rules, register.rules, REG.FIELD, typed float/int, useEngineered & diagnose parity)...');
+    {
+      const {
+        evaluateStructRules,
+        evaluateRegistersRules,
+        evaluateEntryRules,
+        buildFieldAnomalyMap
+      } = require('../src/core/rules');
+      const {parseBinsightSchema} = require('../src/core/registerParser');
+      const {validateBinsightSchema} = require('../src/core/schemaValidator');
+
+      // 23a. Validator checks for expect & highlightFields
+      const badExpectRes = validateBinsightSchema({
+        schemaVersion: '1.0', mode: 'struct-view', name: 'BAD_EXP', structSize: 8,
+        fields: [
+          {name: 'A', offset: 0, size: 4, expect: {}},
+          {name: 'B', offset: 4, size: 4, expect: {min: 10, max: 5}}
+        ]
+      });
+      assert.strictEqual(badExpectRes.valid, false);
+      assert(badExpectRes.errors.some((e) => e.code === 'EXPECT_EMPTY'), 'Empty expect must fail');
+      assert(badExpectRes.errors.some((e) => e.code === 'EXPECT_RANGE_INVALID'), 'min > max must fail');
+
+      const badHfRes = validateBinsightSchema({
+        schemaVersion: '1.0', mode: 'struct-view', name: 'BAD_HF', structSize: 4,
+        fields: [{name: 'A', offset: 0, size: 4}],
+        rules: [{when: 'A == 1', highlightFields: ['NO_SUCH_FIELD'], severity: 'warn'}]
+      });
+      assert.strictEqual(badHfRes.valid, false);
+      assert(badHfRes.errors.some((e) => e.code === 'RULE_FIELD_NOT_FOUND'), 'Unknown highlightFields entry must fail');
+
+      // 23b. Struct-view typed float, signed int, useEngineered & highlightFields
+      const structSch = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'struct-view', name: 'TYPED_TEST', endianness: 'little', structSize: 12,
+        fields: [
+          {name: 'SINT', offset: 0, size: 2, type: 'int', expect: {min: -5, max: 10, severity: 'error'}},
+          {name: 'TEMP_RAW', offset: 2, size: 2, type: 'int', formula: '(x * 0.5) - 10', expect: {max: 50, useEngineered: true, severity: 'warn'}},
+          {name: 'VOLT', offset: 4, size: 4, type: 'float', expect: {min: 3.0, max: 3.6, severity: 'warn'}},
+          {name: 'FLAG', offset: 8, size: 4, type: 'uint', rules: [{name: 'FLAG_ERR', op: 'bitmask_any', value: '0x80', severity: 'error'}]}
+        ],
+        rules: [
+          {name: 'CROSS_CHECK', when: 'FLAG == 0x80 && SINT < 0', severity: 'error', highlightFields: ['SINT'], message: 'Bad SINT={SINT}'}
+        ]
+      });
+      const sBuf = Buffer.alloc(12);
+      sBuf.writeInt16LE(-10, 0);          // violates SINT min -5
+      sBuf.writeInt16LE(140, 2);          // engineered = 140*0.5 - 10 = 60 > 50
+      sBuf.writeFloatLE(2.85, 4);         // violates VOLT min 3.0
+      sBuf.writeUInt32LE(0x80, 8);        // triggers FLAG bitmask_any + CROSS_CHECK
+      const sEval = evaluateStructRules(Array.from(sBuf), structSch, 'little');
+      assert.strictEqual(sEval.severity, 'error');
+      assert.strictEqual(sEval.ruleHits.length, 5, 'Expected 5 struct rule hits');
+      assert(sEval.fieldMap.has('SINT') && sEval.fieldMap.get('SINT').severity === 'error');
+      assert(sEval.fieldMap.has('TEMP_RAW') && sEval.fieldMap.get('TEMP_RAW').severity === 'warn');
+      assert(sEval.fieldMap.has('VOLT') && sEval.fieldMap.get('VOLT').severity === 'warn');
+      assert(sEval.fieldMap.has('FLAG') && sEval.fieldMap.get('FLAG').severity === 'error');
+      const crossHit = sEval.ruleHits.find((h) => h.name === 'CROSS_CHECK');
+      assert.deepStrictEqual(crossHit.fields, ['SINT'], 'highlightFields must override default attribution');
+      assert(crossHit.message.includes('-10'), 'Signed int interpolation must format negative value');
+
+      // 23c. Registers mode: bitfield expect, register.rules[], and cross-register REG.FIELD
+      const regSch = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'registers', name: 'REG_RULE_TEST', endianness: 'little',
+        registers: [
+          {
+            name: 'CTRL', offset: '0x00', size: 4,
+            fields: [
+              {name: 'EN', bits: '0', type: 'uint'},
+              {name: 'MODE', bits: '3:1', type: 'uint', expect: {in: [0, 1], severity: 'warn'}}
+            ],
+            rules: [{name: 'BAD_COMBO', when: 'EN == 1 && MODE == 3', severity: 'error', highlightFields: ['MODE']}]
+          },
+          {
+            name: 'STAT', offset: '0x04', size: 4,
+            fields: [{name: 'ERR', bits: '7:0', type: 'hex', expect: {eq: 0, severity: 'error'}}]
+          }
+        ],
+        rules: [
+          {name: 'EN_WITH_ERR', when: 'CTRL.EN == 1 && STAT.ERR != 0', severity: 'error', highlightFields: ['STAT.ERR']}
+        ]
+      });
+      const rBuf = Buffer.alloc(8);
+      rBuf.writeUInt32LE((3 << 1) | 1, 0); // EN=1, MODE=3
+      rBuf.writeUInt32LE(0x05, 4);         // ERR=5
+      const rEval = evaluateRegistersRules(Array.from(rBuf), regSch, 'little');
+      assert.strictEqual(rEval.severity, 'error');
+      assert(rEval.regMap.has('CTRL') && rEval.regMap.has('STAT'));
+      assert(rEval.bitfieldMap.get('CTRL::MODE')?.severity === 'error');
+      assert(rEval.bitfieldMap.get('STAT::ERR')?.severity === 'error');
+      assert(!rEval.bitfieldMap.has('CTRL::EN'), 'highlightFields should prevent CTRL::EN from being highlighted');
+
+      // 23d. Record Trace inline field expect must NOT be skipped by scanner fast-path
+      const traceSch = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'record-trace', name: 'INLINE_TRACE', entrySize: 8, blockSize: 0,
+        discriminator: {offset: 0, size: 1, mask: '0xFF'},
+        variants: {
+          '0x01': {
+            name: 'EVT',
+            fields: [
+              {name: 'TYPE', offset: 0, size: 1, type: 'hex'},
+              {name: 'CODE', offset: 4, size: 4, type: 'uint', expect: {eq: 0, severity: 'error'}}
+            ]
+          }
+        }
+      });
+      const tBinPath = path.join(FIXTURE_DIR, 'inline-trace.bin');
+      const tBuf = Buffer.alloc(16);
+      tBuf[0] = 0x01; tBuf.writeUInt32LE(0, 4);
+      tBuf[8] = 0x01; tBuf.writeUInt32LE(99, 12);
+      fs.writeFileSync(tBinPath, tBuf);
+      const tRes = queryRepeatEntries(tBinPath, traceSch, {anomaliesOnly: true});
+      assert.strictEqual(tRes.matchedCount, 1, 'Scanner fast-path must evaluate inline field expect');
+      assert.strictEqual(tRes.entries[0].index, 1);
+      assert.deepStrictEqual(tRes.entries[0].ruleHits[0].fields, ['CODE']);
+
+      // 23e. CLI diagnose parity on built-in struct-telemetry.bin & reg-dma-engine.bin
+      const diagStruct = await executeCliCommand(['diagnose', path.join(__dirname, '..', 'samples', 'struct-telemetry.bin')]);
+      assert.strictEqual(diagStruct.exitCode, 0);
+      assert(diagStruct.data.ruleHits && diagStruct.data.ruleHits.length >= 2, 'diagnose struct-view must report ruleHits');
+      assert(diagStruct.data.structFields.some((f) => f.name === 'HEALTH_STATE' && f.severity === 'error'));
+
+      const diagReg = await executeCliCommand(['diagnose', path.join(__dirname, '..', 'samples', 'reg-dma-engine.bin')]);
+      assert.strictEqual(diagReg.exitCode, 0);
+      assert(diagReg.data.registersSummary[0].anomalyCounts.warn >= 1, 'diagnose registers must report anomalyCounts');
+      assert(diagReg.data.registersSummary[0].flagged.some((r) => r.ruleHits && r.ruleHits.length > 0));
+
+      // 23f. Hex enum keys ("0x28") normalized in registerParser & direct lookup in codec
+      const hexEnumSch = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'struct-view', name: 'HEX_ENUM', structSize: 4,
+        fields: [{name: 'OP', offset: 0, size: 1, type: 'enum', enums: {'0x28': 'READ_10', '0x2A': 'WRITE_10'}}]
+      });
+      assert.strictEqual(hexEnumSch.fields[0].enums['40'], 'READ_10', 'registerParser must normalize hex enum keys');
+      const {decodeEntryFieldValue} = require('../src/core/codec');
+      assert.strictEqual(decodeEntryFieldValue([0x28, 0, 0, 0], hexEnumSch.fields[0], 'little').decoded, 'READ_10');
+      assert.strictEqual(
+          decodeEntryFieldValue([0x2a, 0, 0, 0], {offset: 0, size: 1, type: 'enum', enums: {'0x2A': 'WRITE_10'}}, 'little').decoded,
+          'WRITE_10', 'codec must also match raw hex enum keys');
+
+      // 23g. MCP binsight_validate_schema (inline object & disk paths) + validate all 4 doc templates in AI_SCHEMA_AUTHORING.md
+      const {processRpcMessage} = require('../src/cli/mcpServer');
+      const mcpList = await processRpcMessage({jsonrpc: '2.0', id: 100, method: 'tools/list'});
+      assert.strictEqual(mcpList.result.tools.length, 8, 'MCP must expose 8 tools including binsight_validate_schema');
+      const mcpBad = await processRpcMessage({
+        jsonrpc: '2.0', id: 101, method: 'tools/call',
+        params: {name: 'binsight_validate_schema', arguments: {schema: {mode: 'struct-view', name: 'X', bogus: 1, fields: []}, strict: true}}
+      });
+      const mcpBadData = JSON.parse(mcpBad.result.content[0].text);
+      assert.strictEqual(mcpBadData.valid, false);
+      assert(mcpBadData.results[0].errors.some((e) => e.code === 'UNKNOWN_PROPERTY'));
+
+      const guideMd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'AI_SCHEMA_AUTHORING.md'), 'utf8');
+      const jsonBlocks = [...guideMd.matchAll(/```json\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+      assert.strictEqual(jsonBlocks.length, 4, 'AI_SCHEMA_AUTHORING.md must contain 4 minimal JSON templates');
+      for (const block of jsonBlocks) {
+        const parsedObj = JSON.parse(block);
+        const mcpOk = await processRpcMessage({
+          jsonrpc: '2.0', id: 102, method: 'tools/call',
+          params: {name: 'binsight_validate_schema', arguments: {schema: parsedObj, strict: true}}
+        });
+        const okData = JSON.parse(mcpOk.result.content[0].text);
+        assert.strictEqual(okData.valid, true, `Doc template ${parsedObj.id} must pass strict MCP validation: ${JSON.stringify(okData)}`);
+      }
+      console.log('   ✔ Verified expect, inline rules, register.rules, REG.FIELD, float/int/engineered, hex enums, MCP validate & doc templates');
+    }
+
+    console.log('\n✅ All 23 Binsight automated test suites passed!');
   } finally {
     fs.rmSync(FIXTURE_DIR, {recursive: true, force: true});
   }

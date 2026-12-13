@@ -180,3 +180,19 @@
   opacity: 1 !important;
   font-weight: 600;
 }
+
+/* Hex Editor Schema Overlay Anomaly Highlights */
+.hb.schema-anom-error, .ab.schema-anom-error {
+  background: rgba(241, 76, 76, 0.22);
+  border-bottom: 2px solid var(--diff);
+}
+
+.hb.schema-anom-warn, .ab.schema-anom-warn {
+  background: rgba(204, 167, 0, 0.22);
+  border-bottom: 2px solid var(--warn);
+}
+
+.hb.schema-anom-info, .ab.schema-anom-info {
+  background: rgba(55, 148, 255, 0.18);
+  border-bottom: 2px solid var(--accent);
+}

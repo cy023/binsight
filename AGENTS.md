@@ -2,6 +2,10 @@
 
 This repository implements **Binsight**, a zero-dependency, offline-first binary inspector with a VS Code Custom Editor extension and a standalone single-command CLI / stdio MCP Server (`binsight` / `binsight mcp`).
 
+## Schema Authoring Fast-Path (For AI Agents Extending `*.binsight.json`)
+- When asked ONLY to add or edit a `*.binsight.json` schema, read [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md) first (do NOT ingest the 4,200-line `schemas/protocol-ufs-upiu.binsight.json` as a template).
+- Always run strict validation before finishing: `binsight schemas validate <file> --strict` (or MCP tool `binsight_validate_schema` with `strict: true`), and verify decoding against a sample `.bin`/`.hex` with `binsight diagnose <sample>` when available.
+
 ## Hard Constraints
 1. **Zero Runtime Dependencies**: Do NOT add npm `dependencies` or frontend frameworks/bundlers.
    - `src/core/` & `src/cli/` use Node.js built-in modules ONLY (strictly zero `vscode` imports).
@@ -20,20 +24,20 @@ This repository implements **Binsight**, a zero-dependency, offline-first binary
   - `binaryIo.js` / `binaryAnalysis.js`: Bounded-LRU Intel HEX/text decoding, on-demand chunk I/O, patch overlay & save (`binaryIo.js`), plus search/diff/CRC32/entropy (`binaryAnalysis.js`).
   - `pieceTable.js`: O(pieces) in-memory editing + 200-step undo/redo + atomic `.bak` save.
   - `analyzer.js` / `configDiscovery.js` / `registerParser.js`: File analysis, 3-layer schema discovery with `raw.id` override (`Workspace > User > Built-in`), `loadErrors`, `match.magic`/`filePatterns` (unmatched → Hex Editor), strict Schema 1.0 parsing.
-  - `recordTraceScanner.js` / `protocolScanner.js` / `rules.js`: Paged block-aligned scanning, 256 KB read-ahead packet scanning, declarative `rules[]` (`field/op/value` + `when` expressions + `{Field}` interpolation across schema, variant, `subVariant`, and `payloadSchemas`).
+  - `recordTraceScanner.js` / `protocolScanner.js` / `rules.js`: Paged block-aligned scanning, 256 KB read-ahead packet scanning, and isomorphic declarative `rules.js` (`window.BinsightRules`) supporting field inline `expect`/`rules`, `register.rules`, `when` expressions (including `REG.FIELD`), `highlightFields`, `useEngineered`, `{Field}` interpolation, and unified protocol spec/payload resolution across all 5 modes & CLI/MCP.
   - `asyncScanner.js` / `scanWorker.js`: Non-blocking `worker_threads` offloading for large files (>= 4 MB) with `AbortSignal` cancellation and `PieceTable` overlay serialization.
 - **Standalone CLI & MCP Layer (`src/cli/`)** — Pure Node.js, excluded from VSIX:
   - `diagnose.js`: Token-efficient AI diagnostic report engine (powered by `src/core/codec.js`).
-  - `actions.js`: Unified 7-operation action layer (`diagnose`, `read`, `search`, `trace`, `protocol`, `diff`, `schemas`).
+  - `actions.js`: Unified 8-operation action layer (`diagnose`, `read`, `search`, `trace`, `protocol`, `diff`, `schemas`, `validateSchemas`).
   - `cli.js`: Single-entrypoint CLI (`binsight` + `binsight mcp`).
-  - `mcpServer.js`: Thin stdio JSON-RPC MCP adapter invoked via `binsight mcp`.
+  - `mcpServer.js`: Thin stdio JSON-RPC MCP adapter (8 tools including `binsight_validate_schema`) invoked via `binsight mcp`.
 - **VS Code Extension Layer (`src/vscode/`)** — Packaged in VSIX only:
   - `extension.js`: Activation, Custom Editor (`binsight.binaryPreview`), dynamic status bar, commands (`reopenAsText`, `createUserSchema`, `openUserSchemasFolder`).
   - `webviewSession.js`: Webview lifecycle, message router Map, async worker cancellation, `sourceKind` tracking (`binary`/`text-hex`/`scratchpad`), `*.binsight.json` hot-reload, temp cleanup.
   - `hexHandler.js`: Hex IPC + safe Save-As redirection for scratchpad/text-hex sources.
   - `sidebarProvider.js`: Workspace + User Global Schemas + `Schema Errors` tree explorer.
   - `schemaDiagnostics.js`: VS Code Problems panel (`DiagnosticCollection`) for `*.binsight.json` on open/save.
-  - `webviewHtml.js`: Generates CSP-hardened HTML loading `src/core/codec.js`, modular CSS (`media/styles/*.css`), and Webview scripts.
+  - `webviewHtml.js`: Generates CSP-hardened HTML loading isomorphic `src/core/codec.js` + `src/core/rules.js`, modular CSS (`media/styles/*.css`), Webview scripts, and CSP-safe error fallback pages.
 - **Webview Frontend (`media/`)**:
   - `webview.html` & `styles/` (`base.css`, `registers.css`, `modes.css`, `hex.css`, `trace-protocol.css`, `components.css`).
   - `core.js`, `core/protocolRenderer.js`, `core/ui.js`: Shared state persistence (`vscode.setState`), centralized broadcast/HUD sync (`handleGlobalMessage`, `syncModeStatusPill`), `openSchemaInTab`, `initResizableTableColumns`, content-only zoom (`80%–150%`), Paste Scratchpad modal, toasts.
@@ -47,7 +51,7 @@ This repository implements **Binsight**, a zero-dependency, offline-first binary
 
 ## Verification Commands
 ```bash
-python3 scripts/verify-all.py    # Runs 22 backend/CLI/MCP/validator/worker suites + Webview checks + VSIX/CLI packaging boundary + E2E install/validate/MCP smoke test
+python3 scripts/verify-all.py    # Runs 23 backend/CLI/MCP/validator/worker suites + Webview checks + VSIX/CLI packaging boundary + E2E install/validate/MCP smoke test
 ```
 
-For complete system and schema specifications, see [docs/SPEC.md](docs/SPEC.md) and [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md).
+For complete system and schema specifications, see [docs/SPEC.md](docs/SPEC.md), [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md), and [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md).

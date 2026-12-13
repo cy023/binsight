@@ -45,10 +45,10 @@ async function analyzeFile(filePath, extraSearchDirs = []) {
   const activeMode = matchedSchema ? matchedSchema.mode : 'hex-editor';
 
   const chosenSchema = matchedSchema || allSchemas[0];
-  if (chosenSchema && chosenSchema.mode === 'record-trace') {
-    initialRepeatResult = queryRepeatEntries(filePath, chosenSchema, {page: 0, pageSize: 100});
-  } else if (chosenSchema && chosenSchema.mode === 'protocol-analyze') {
-    initialProtocolResult = scanProtocolPackets(filePath, chosenSchema, {});
+  if (matchedSchema && activeMode === 'record-trace') {
+    initialRepeatResult = queryRepeatEntries(filePath, matchedSchema, {page: 0, pageSize: 100});
+  } else if (matchedSchema && activeMode === 'protocol-analyze') {
+    initialProtocolResult = scanProtocolPackets(filePath, matchedSchema, {});
   }
 
   const slice = readFileChunk(filePath, 0, chosenSchema ? chosenSchema.byteSpan : 64);

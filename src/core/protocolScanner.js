@@ -1,6 +1,12 @@
 const fs = require('fs');
 const {resolveBinaryPath, readDiscriminatorHex, readDiskWithOverlay, getEffectiveSize} = require('./binaryIo');
-const {evaluateEntryRules, resolveProtocolSubVariant, resolveProtocolPayloadSchema} = require('./rules');
+const {
+  evaluateEntryRules,
+  resolveProtocolSubVariant,
+  resolveProtocolPayloadSchema,
+  hasFieldRules,
+  hasRowsFieldRules
+} = require('./rules');
 
 /**
  * Scan communication protocol packets (e.g. UFS UPIU stream) with pagination & type filtering
@@ -67,11 +73,14 @@ function scanProtocolPackets(filePath, schema, options = {}) {
       if (typeFilter === 'all' || typeHex === typeFilter) {
         const variantHasSubRules = Boolean(
             variant?.subVariants?.variants &&
-            Object.values(variant.subVariants.variants).some((sv) => Array.isArray(sv.rules) && sv.rules.length > 0));
+            Object.values(variant.subVariants.variants)
+                .some((sv) => (Array.isArray(sv.rules) && sv.rules.length > 0) || hasRowsFieldRules(sv.rows)));
         const variantMayHavePayloadRules = Boolean(
             variant?.payloadRef && schema.payloadSchemas &&
-            Object.values(schema.payloadSchemas).some((ps) => Array.isArray(ps.rules) && ps.rules.length > 0));
-        const hasRules = schemaHasRules || (variant && Array.isArray(variant.rules) && variant.rules.length > 0) ||
+            Object.values(schema.payloadSchemas)
+                .some((ps) => (Array.isArray(ps.rules) && ps.rules.length > 0) || hasFieldRules(ps.fields)));
+        const hasRules = schemaHasRules ||
+            (variant && ((Array.isArray(variant.rules) && variant.rules.length > 0) || hasRowsFieldRules(variant.rows))) ||
             variantHasSubRules || variantMayHavePayloadRules;
         const inTargetPage = matchedCount >= targetStart && matchedCount < targetEnd;
         let headerBytes = null;
@@ -98,7 +107,10 @@ function scanProtocolPackets(filePath, schema, options = {}) {
             const payloadSchema = variantMayHavePayloadRules ?
                 resolveProtocolPayloadSchema(headerBytes, variant, schema) :
                 null;
-            const needPayload = Boolean(payloadSchema && Array.isArray(payloadSchema.rules) && payloadSchema.rules.length > 0);
+            const needPayload = Boolean(
+                payloadSchema &&
+                ((Array.isArray(payloadSchema.rules) && payloadSchema.rules.length > 0) ||
+                 hasFieldRules(payloadSchema.fields)));
             ruleEval = evaluateEntryRules(
                 headerBytes, variant, schema, schema.endianness || 'big',
                 {subVariant, payloadSchema, payloadBytes: needPayload ? readPayloadSlice() : null});

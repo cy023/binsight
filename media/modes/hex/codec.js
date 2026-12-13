@@ -268,48 +268,122 @@ function formatSelectionAs(bytes, format = 'hex') {
 
 const SCHEMA_COLORS = ['#38bdf8', '#a855f7', '#22c55e', '#f59e0b', '#ec4899', '#14b8a6'];
 
-function buildSchemaOverlayMap(schema, baseOffset = 0, pageOffset = 0, pageLen = 0) {
+function buildSchemaOverlayMap(schema, baseOffset = 0, pageOffset = 0, pageLen = 0, getByteAtAbs = null) {
   const map = new Map();
   if (!schema || pageLen <= 0) return map;
   const pageEnd = pageOffset + pageLen;
-  const markSpan = (absStart, byteLen, label, colorIdx) => {
+  const sevRank = B.SEVERITY_RANK || {error: 3, warn: 2, info: 1};
+
+  const readSlice = (startAbs, len) => {
+    if (typeof getByteAtAbs !== 'function' || len <= 0) return null;
+    const out = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const b = getByteAtAbs(startAbs + i);
+      if (b === undefined) return null;
+      out[i] = b;
+    }
+    return out;
+  };
+
+  const markSpan = (absStart, byteLen, label, colorIdx, anom = null) => {
     const s = Math.max(pageOffset, absStart);
     const e = Math.min(pageEnd, absStart + Math.max(1, byteLen));
     const color = SCHEMA_COLORS[colorIdx % SCHEMA_COLORS.length];
+    const severity = anom?.severity || null;
+    const anomMessages = anom?.hits ?
+        anom.hits.map((h) => `[${h.severity.toUpperCase()}] ${h.name}: ${h.message}`) :
+        null;
     for (let p = s; p < e; p++) {
-      map.set(p, {label, color});
+      map.set(p, {label, color, severity, anomMessages});
     }
   };
 
   if (schema.mode === 'registers' && Array.isArray(schema.registers)) {
+    const slice = readSlice(baseOffset, schema.byteSpan || 64);
+    const ruleEval = slice && B.evaluateRegistersRules ?
+        B.evaluateRegistersRules(slice, schema, schema.endianness) :
+        null;
     schema.registers.forEach((reg, idx) => {
       const sz = reg.size || 4;
-      markSpan(baseOffset + (reg.offset || 0), sz, `${reg.name} (${sz}B)`, idx);
+      const anom = ruleEval?.regMap?.get(reg.name) || null;
+      markSpan(baseOffset + (reg.offset || 0), sz, `${reg.name} (${sz}B)`, idx, anom);
     });
   } else if (schema.mode === 'struct-view' && Array.isArray(schema.fields)) {
+    const slice = readSlice(baseOffset, schema.byteSpan || 64);
+    const ruleEval = slice && B.evaluateStructRules ?
+        B.evaluateStructRules(slice, schema, schema.endianness) :
+        null;
     schema.fields.forEach((f, idx) => {
       const sz = f.size || 4;
-      markSpan(baseOffset + (f.offset || 0), sz, `${f.name} (${f.type || `${sz}B`})`, idx);
+      const anom = ruleEval?.fieldMap?.get(f.name) || null;
+      markSpan(baseOffset + (f.offset || 0), sz, `${f.name} (${f.type || `${sz}B`})`, idx, anom);
     });
   } else if (schema.mode === 'record-trace' && schema.variants) {
     const firstVar = Object.values(schema.variants).find((v) => !v.skip && Array.isArray(v.fields) && v.fields.length > 0);
     const span = schema.entrySize || 64;
-    if (firstVar && span > 0) {
+    const disc = schema.discriminator || {offset: 0, size: 1, mask: 0xff};
+    if (span > 0) {
       for (let off = baseOffset; off < pageEnd; off += span) {
         if (off + span <= pageOffset) continue;
-        firstVar.fields.forEach((f, idx) => {
-          markSpan(off + (f.offset || 0), f.size || 4, `${f.name}`, idx);
-        });
+        const entrySlice = readSlice(off, span);
+        let activeVar = firstVar;
+        let fieldMap = null;
+        if (entrySlice) {
+          let raw = 0;
+          const dOff = disc.offset || 0;
+          const dSz = disc.size || 1;
+          for (let k = 0; k < dSz && dOff + k < entrySlice.length; k++) raw |= entrySlice[dOff + k] << (k * 8);
+          const typeHex = '0x' + ((raw & (disc.mask ?? 0xff)) >>> 0).toString(16).toUpperCase().padStart(2, '0');
+          activeVar = schema.variants[typeHex] || schema.defaultVariant || firstVar;
+          if (activeVar && !activeVar.skip && B.evaluateEntryRules && B.buildFieldAnomalyMap) {
+            const evalRes = B.evaluateEntryRules(entrySlice, activeVar, schema, schema.endianness || 'little');
+            fieldMap = B.buildFieldAnomalyMap(evalRes.ruleHits);
+          }
+        }
+        if (activeVar && !activeVar.skip && Array.isArray(activeVar.fields)) {
+          activeVar.fields.forEach((f, idx) => {
+            const anom = fieldMap ? fieldMap.get(f.name) : null;
+            markSpan(off + (f.offset || 0), f.size || 4, `${f.name}`, idx, anom);
+          });
+        }
       }
     }
   } else if (schema.mode === 'protocol-analyze' && schema.variants) {
     const firstVar = Object.values(schema.variants).find((v) => Array.isArray(v.rows) && v.rows.length > 0);
     const w = schema.wordWidth || 4;
     const span = schema.packetFraming?.headerSize || 32;
-    if (firstVar && span > 0) {
-      firstVar.rows.forEach((r, idx) => {
+    const hdrSlice = readSlice(baseOffset, span);
+    let activeRows = firstVar?.rows || [];
+    let fieldMap = null;
+    if (hdrSlice && B.resolveProtocolPacketSpec) {
+      const spec = B.resolveProtocolPacketSpec(hdrSlice, schema);
+      if (spec && spec.variant) {
+        activeRows = spec.activeRows || [];
+        if (B.evaluateEntryRules && B.buildFieldAnomalyMap) {
+          const evalRes = B.evaluateEntryRules(
+              hdrSlice, spec.variant, schema, schema.endianness || 'big', {subVariant: spec.subVariant});
+          fieldMap = B.buildFieldAnomalyMap(evalRes.ruleHits, 'entry');
+        }
+      }
+    }
+    if (span > 0 && activeRows.length > 0) {
+      activeRows.forEach((r, idx) => {
         const label = (r.fields || []).filter((f) => !f.reserved).map((f) => f.name).slice(0, 3).join(' / ') || `DW${r.row}`;
-        markSpan(baseOffset + (r.row || 0) * w, w, label, idx);
+        let rowAnom = null;
+        if (fieldMap) {
+          const rowHits = [];
+          let bestSev = null;
+          for (const f of r.fields || []) {
+            const fa = fieldMap.get(f.name);
+            if (!fa) continue;
+            if (!bestSev || (sevRank[fa.severity] || 0) > (sevRank[bestSev] || 0)) bestSev = fa.severity;
+            for (const h of fa.hits) {
+              if (!rowHits.includes(h)) rowHits.push(h);
+            }
+          }
+          if (bestSev) rowAnom = {severity: bestSev, hits: rowHits};
+        }
+        markSpan(baseOffset + (r.row || 0) * w, w, label, idx, rowAnom);
       });
     }
   }

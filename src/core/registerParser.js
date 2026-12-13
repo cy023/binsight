@@ -41,6 +41,22 @@ function parseBitRange(bitsSpec) {
   return {msb: bit, lsb: bit};
 }
 
+function normalizeEnumsMap(rawEnums) {
+  if (!rawEnums || typeof rawEnums !== 'object') return null;
+  const out = {};
+  for (const [k, v] of Object.entries(rawEnums)) {
+    const trimmed = String(k).trim();
+    if (/^0x[0-9a-f]+$/i.test(trimmed)) {
+      out[String(parseInt(trimmed, 16))] = String(v);
+    } else if (/^\d+$/.test(trimmed)) {
+      out[String(parseInt(trimmed, 10))] = String(v);
+    } else {
+      out[trimmed] = String(v);
+    }
+  }
+  return out;
+}
+
 function normalizeBitField(f) {
   const {msb, lsb} = parseBitRange(f.bits ?? `${f.msb ?? 0}:${f.lsb ?? 0}`);
   const fname = String(f.name || `BIT_${msb}_${lsb}`);
@@ -58,8 +74,10 @@ function normalizeBitField(f) {
     qFormat: f.qFormat ? String(f.qFormat).toUpperCase() : null,
     formula: f.formula ? String(f.formula) : null,
     description: String(f.description || ''),
-    enums: f.enums || null,
-    allowOverlap: Boolean(f.allowOverlap)
+    enums: normalizeEnumsMap(f.enums),
+    allowOverlap: Boolean(f.allowOverlap),
+    expect: f.expect && typeof f.expect === 'object' ? f.expect : null,
+    rules: Array.isArray(f.rules) ? f.rules : []
   };
 }
 
@@ -92,8 +110,10 @@ function normalizeEntryFieldList(rawFields) {
       qFormat: f.qFormat ? String(f.qFormat).toUpperCase() : null,
       formula: f.formula ? String(f.formula) : null,
       description: String(f.description || ''),
-      enums: f.enums || null,
-      allowOverlap: Boolean(f.allowOverlap)
+      enums: normalizeEnumsMap(f.enums),
+      allowOverlap: Boolean(f.allowOverlap),
+      expect: f.expect && typeof f.expect === 'object' ? f.expect : null,
+      rules: Array.isArray(f.rules) ? f.rules : []
     };
   });
 }
@@ -281,7 +301,8 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
       description: desc,
       groupName,
       groupIndex,
-      fields: normalizeFields(reg, size, index)
+      fields: normalizeFields(reg, size, index),
+      rules: Array.isArray(reg.rules) ? reg.rules : []
     });
   };
 

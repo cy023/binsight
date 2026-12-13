@@ -150,7 +150,35 @@ function listSchemas(args = {}) {
 
 function validateSchemas(args = {}) {
   const strict = Boolean(args.strict);
-  const targets = Array.isArray(args.targets) ? args.targets.filter(Boolean) : [];
+  if (args.schema !== undefined && args.schema !== null) {
+    let raw = args.schema;
+    try {
+      if (typeof raw === 'string') raw = JSON.parse(raw);
+    } catch (err) {
+      const syntaxErr = [{code: 'JSON_SYNTAX_ERROR', severity: 'error', path: '$', key: '', message: err.message}];
+      return {
+        valid: false,
+        strict,
+        totalFiles: 1,
+        errorCount: 1,
+        warningCount: 0,
+        results: [{filePath: '<inline>', kind: 'schema', valid: false, errors: syntaxErr, warnings: []}]
+      };
+    }
+    const res = validateBinsightSchema(raw);
+    const valid = strict ? (res.errors.length === 0 && res.warnings.length === 0) : res.valid;
+    return {
+      valid,
+      strict,
+      totalFiles: 1,
+      errorCount: res.errors.length,
+      warningCount: res.warnings.length,
+      results: [{filePath: '<inline>', kind: 'schema', valid, errors: res.errors, warnings: res.warnings}]
+    };
+  }
+
+  const rawTargets = Array.isArray(args.targets) ? args.targets : (Array.isArray(args.paths) ? args.paths : []);
+  const targets = rawTargets.filter(Boolean);
   const fileList = [];
   const seen = new Set();
 

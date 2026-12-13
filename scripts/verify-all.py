@@ -56,6 +56,7 @@ def verify_vsix_archive(vsix_path: Path) -> None:
     assert "extension/src/vscode/extension.js" in names, "VSIX missing src/vscode/extension.js"
     assert "extension/src/vscode/schemaDiagnostics.js" in names, "VSIX missing src/vscode/schemaDiagnostics.js"
     assert "extension/src/core/codec.js" in names, "VSIX missing shared src/core/codec.js"
+    assert "extension/src/core/rules.js" in names, "VSIX missing shared src/core/rules.js"
     assert "extension/src/core/schemaValidator.js" in names, "VSIX missing shared src/core/schemaValidator.js"
     assert "extension/schemas/binsight.schema.json" in names, "VSIX missing schemas/binsight.schema.json"
     assert "extension/schemas/binsight-regmap.schema.json" not in names, "VSIX must not contain removed binsight-regmap.schema.json"
@@ -72,6 +73,7 @@ def verify_cli_tarball(tgz_path: Path) -> None:
         names = set(tf.getnames())
     assert "package/src/cli/cli.js" in names, "CLI tarball missing src/cli/cli.js"
     assert "package/src/core/codec.js" in names, "CLI tarball missing src/core/codec.js"
+    assert "package/src/core/rules.js" in names, "CLI tarball missing src/core/rules.js"
     assert "package/src/core/schemaValidator.js" in names, "CLI tarball missing src/core/schemaValidator.js"
     assert "package/schemas/binsight.schema.json" in names, "CLI tarball missing schemas/binsight.schema.json"
     forbidden = [n for n in names if n.startswith(("package/src/vscode/", "package/media/", "package/samples/"))]
@@ -128,6 +130,9 @@ def main() -> int:
         rpc_req = (
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n'
             '{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"binsight_validate_schema","arguments":{"paths":["'
+            + str(ROOT_DIR / "schemas").replace("\\", "\\\\")
+            + '"],"strict":true}}}\n'
         )
         mcp_proc = subprocess.run(
             [*node_cmd, installed_cli, "mcp"],
@@ -139,7 +144,9 @@ def main() -> int:
         )
         lines = [json.loads(line) for line in mcp_proc.stdout.strip().splitlines() if line.strip()]
         assert lines[0]["result"]["serverInfo"]["name"] == "binsight-mcp"
-        assert len(lines[1]["result"]["tools"]) == 7
+        assert len(lines[1]["result"]["tools"]) == 8
+        mcp_val = json.loads(lines[2]["result"]["content"][0]["text"])
+        assert mcp_val["valid"] is True and mcp_val["totalFiles"] == 4
 
         subprocess.run(
             [sys.executable, "scripts/cli-pkg.py", "uninstall", "--prefix", str(prefix), "--bin-dir", str(bin_dir)],
@@ -147,7 +154,7 @@ def main() -> int:
             check=True,
         )
         assert not prefix.exists(), "Uninstall must remove install prefix"
-        print("   ✔ Verified isolated CLI install, live CLI read, live 7-tool stdio MCP JSON-RPC & uninstall")
+        print("   ✔ Verified isolated CLI install, live CLI read, live 8-tool stdio MCP JSON-RPC & uninstall")
 
     print("\n✅ All Binsight verification gates passed!")
     return 0

@@ -3,6 +3,7 @@ const {analyzeFile, readFileChunk, analyzeByteStats, scanBaselineDiffs, queryRep
     require('../core/analyzer');
 const {resolveBinaryPath} = require('../core/binaryIo');
 const {readWordBigInt, extractBitfield, computeFieldRepresentations, decodeEntryFieldValue} = require('../core/codec');
+const {evaluateStructRules, evaluateRegistersRules} = require('../core/rules');
 
 function filterByAiSummary(items, nameKey, aiCfg) {
   if (!aiCfg) return items;
@@ -25,6 +26,7 @@ function decodeRegisterSegments(segments, schemas) {
     if (!schema || !Array.isArray(schema.registers)) continue;
     const endian = seg.endianness || schema.endianness || 'little';
     const aiCfg = schema.aiSummary || null;
+    const ruleEval = evaluateRegistersRules(seg.bytes || [], schema, endian);
     const nonReset = [];
     for (const reg of schema.registers) {
       const regSize = reg.size || schema.wordWidth || 4;
@@ -35,7 +37,8 @@ function decodeRegisterSegments(segments, schemas) {
       const baseVal = seg.baselineBytes ? readWordBigInt(seg.baselineBytes, off, regSize, endian) : null;
       const isNonReset = resetVal !== null && rawVal !== resetVal;
       const isBaselineDiff = baseVal !== null && rawVal !== baseVal;
-      if (!isNonReset && !isBaselineDiff) continue;
+      const regAnom = ruleEval.regMap.get(reg.name) || null;
+      if (!isNonReset && !isBaselineDiff && !regAnom) continue;
 
       const activeFields = [];
       for (const f of reg.fields || []) {
@@ -43,8 +46,9 @@ function decodeRegisterSegments(segments, schemas) {
         const fValBig = extractBitfield(rawVal, f.msb, f.lsb);
         const fVal = Number(fValBig);
         const fReset = resetVal !== null ? Number(extractBitfield(resetVal, f.msb, f.lsb)) : null;
-        if (fReset !== null && fVal === fReset && !isBaselineDiff) continue;
-        if (fReset === null && fVal === 0 && !isBaselineDiff) continue;
+        const bfAnom = ruleEval.bitfieldMap.get(`${reg.name}::${f.name}`) || null;
+        if (!bfAnom && fReset !== null && fVal === fReset && !isBaselineDiff) continue;
+        if (!bfAnom && fReset === null && fVal === 0 && !isBaselineDiff) continue;
         const rep = computeFieldRepresentations(fValBig, f, endian);
         const meaning = rep.enumName || null;
         activeFields.push({
@@ -53,7 +57,8 @@ function decodeRegisterSegments(segments, schemas) {
           val: '0x' + fVal.toString(16).toUpperCase(),
           ...(fReset !== null ? {reset: '0x' + fReset.toString(16).toUpperCase()} : {}),
           ...(meaning ? {meaning} : {}),
-          ...(rep.engineeredStr ? {decoded: rep.engineeredStr} : {})
+          ...(rep.engineeredStr ? {decoded: rep.engineeredStr} : {}),
+          ...(bfAnom ? {severity: bfAnom.severity} : {})
         });
       }
 
@@ -63,6 +68,7 @@ function decodeRegisterSegments(segments, schemas) {
         val: '0x' + rawVal.toString(16).toUpperCase().padStart(regSize * 2, '0'),
         ...(resetVal !== null ? {reset: '0x' + resetVal.toString(16).toUpperCase().padStart(regSize * 2, '0')} : {}),
         ...(isBaselineDiff ? {base: '0x' + baseVal.toString(16).toUpperCase().padStart(regSize * 2, '0')} : {}),
+        ...(regAnom ? {severity: regAnom.severity, ruleHits: regAnom.hits} : {}),
         ...(activeFields.length > 0 ? {fields: filterByAiSummary(activeFields, 'name', aiCfg)} : {})
       });
     }
@@ -72,6 +78,7 @@ function decodeRegisterSegments(segments, schemas) {
         segment: seg.label,
         hwBase: '0x' + (seg.hwBaseAddress || 0).toString(16).toUpperCase(),
         totalRegs: schema.registers.length,
+        ...(ruleEval.ruleHits.length > 0 ? {anomalyCounts: ruleEval.counts} : {}),
         flagged: filtered
       });
     }
@@ -79,7 +86,7 @@ function decodeRegisterSegments(segments, schemas) {
   return out;
 }
 
-function decodeStructFields(bytes, schema) {
+function decodeStructFields(bytes, schema, fieldMap = null) {
   if (!schema || !Array.isArray(schema.fields)) return [];
   const endian = schema.endianness || 'little';
   const fields = schema.fields.map((f) => {
@@ -87,13 +94,15 @@ function decodeStructFields(bytes, schema) {
     const off = f.offset || 0;
     const effEndian = f.endianness || endian;
     const {hex, decoded} = decodeEntryFieldValue(bytes, {...f, offset: off, size}, effEndian);
+    const anom = fieldMap ? fieldMap.get(f.name) : null;
     const out = {
       name: f.name,
       offset: '0x' + off.toString(16).toUpperCase(),
       size,
       type: f.type || 'uint',
       hex,
-      decoded
+      decoded,
+      ...(anom ? {severity: anom.severity} : {})
     };
     if (size <= 8 && f.type !== 'ascii' && f.type !== 'utf16be' && f.type !== 'utf16le') {
       out.dec = readWordBigInt(bytes, off, size, effEndian).toString();
@@ -109,7 +118,11 @@ function summarizeByMode(mode, {absPath, report, schema, options}) {
   }
   if (mode === 'struct-view' && schema) {
     const slice = readFileChunk(absPath, 0, Math.min(report.fileSize, schema.byteSpan || 256));
-    return {structFields: decodeStructFields(slice.bytes, schema)};
+    const ruleEval = evaluateStructRules(slice.bytes, schema);
+    return {
+      structFields: decodeStructFields(slice.bytes, schema, ruleEval.fieldMap),
+      ...(ruleEval.ruleHits.length > 0 ? {anomalyCounts: ruleEval.counts, ruleHits: ruleEval.ruleHits} : {})
+    };
   }
   if (mode === 'record-trace' && schema) {
     const maxAnomalies = options.maxAnomalies || 25;

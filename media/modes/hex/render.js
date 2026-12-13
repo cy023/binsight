@@ -39,7 +39,7 @@ function buildPageHighlightSets(viewStart, length) {
   if (state.schemaOverlayId) {
     const schema = getSchemaById?.(state.schemaOverlayId);
     if (schema) {
-      schemaMap = buildSchemaOverlayMap(schema, state.schemaOverlayOffset || 0, viewStart, length);
+      schemaMap = buildSchemaOverlayMap(schema, state.schemaOverlayOffset || 0, viewStart, length, getByteAtAbs);
     }
   }
   return {searchSet, currentSearchSet, schemaMap};
@@ -239,13 +239,15 @@ function renderHexChunk() {
           const isSel = absOff >= selStart && absOff < selEnd;
           const selCls = isSel ? (absOff === selStart ? ' active' : ' in-range') : '';
           const searchCls = isSearch ? (isCurSearch ? ' search-hit search-hit-current' : ' search-hit') : '';
+          const schAnomCls = sch?.severity ? ` schema-anom-${sch.severity}` : '';
           const cls =
-              `${selCls}${isDiff ? ' diff-baseline' : ''}${searchCls}${sch ? ' schema-hit' : ''}`;
+              `${selCls}${isDiff ? ' diff-baseline' : ''}${searchCls}${sch ? ' schema-hit' : ''}${schAnomCls}`;
           const hexStr = b.toString(16).toUpperCase().padStart(2, '0');
           const ch = escapeHtml(decodeByteChar(b, 'ascii'));
 
           const titleParts = [];
           if (sch) titleParts.push(`Field: ${sch.label}`);
+          if (sch?.anomMessages?.length) titleParts.push(...sch.anomMessages);
           if (isDiff) {
             if (baseIdx < state.currentBaselineBytes.length) {
               const baseB = state.currentBaselineBytes[baseIdx];

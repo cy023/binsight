@@ -7,6 +7,9 @@ const {
   readWordBigInt,
   extractBitfield,
   computeFieldRepresentations,
+  evaluateRegistersRules,
+  renderRuleHitsBox,
+  renderInlineAnomalyBadge,
   registersInternal
 } = B;
 const {state, isSegmentModified, isRegDifferentFromReset} = registersInternal;
@@ -28,7 +31,7 @@ function renderSegmentNavBar() {
                          .join('');
 }
 
-function renderBitGrid(seg, reg, regValBig) {
+function renderBitGrid(seg, reg, regValBig, bitfieldMap = null) {
   if (!state.showBitGrid) return '';
   const totalBits = reg.size * 8;
   const bitToFieldIdx = new Array(totalBits).fill(-1);
@@ -52,11 +55,16 @@ function renderBitGrid(seg, reg, regValBig) {
       const rsvdCls = isRsvd ? 'rsvd-bit' : '';
       const sepCls = bit > rowEnd && bit % 8 === 0 ? 'byte-sep' : '';
       const bfObj = fIdx >= 0 ? reg.fields[fIdx] : null;
-      const titleTip =
-          bfObj ? `Bit ${bit}: ${bfObj.name} [${bfObj.msb}:${bfObj.lsb}] = ${bitVal}` : `Bit ${bit} = ${bitVal}`;
+      const bfAnom = bfObj && bitfieldMap ? bitfieldMap.get(`${reg.name}::${bfObj.name}`) : null;
+      const anomCls = bfAnom ? `bit-anom-${bfAnom.severity}` : '';
+      const anomTip = bfAnom ?
+          '\n' + bfAnom.hits.map((h) => `[${h.severity.toUpperCase()}] ${h.name}: ${h.message}`).join('\n') :
+          '';
+      const titleTip = (bfObj ? `Bit ${bit}: ${bfObj.name} [${bfObj.msb}:${bfObj.lsb}] = ${bitVal}` : `Bit ${bit} = ${bitVal}`) +
+          anomTip;
 
       cellsHtml += `
-            <div class="bit-cell val-${bitVal} ${rsvdCls} ${sepCls} ${state.editMode ? 'editable' : ''}"
+            <div class="bit-cell val-${bitVal} ${rsvdCls} ${sepCls} ${anomCls} ${state.editMode ? 'editable' : ''}"
                  data-reg-action="toggle-bit"
                  data-seg-id="${seg.id}"
                  data-rel-offset="${reg.offset}"
@@ -72,7 +80,7 @@ function renderBitGrid(seg, reg, regValBig) {
   return `<div class="bit-grid-wrapper">${bitRowsHtml.join('')}</div>`;
 }
 
-function renderBitfieldRow(seg, reg, bf, regValBig, baseRegValBig, hasBaseline) {
+function renderBitfieldRow(seg, reg, bf, regValBig, baseRegValBig, hasBaseline, bitfieldMap = null) {
   const fValBig = extractBitfield(regValBig, bf.msb, bf.lsb);
   const fValNum = Number(fValBig);
   const rep = computeFieldRepresentations(fValBig, bf, seg.endianness);
@@ -163,16 +171,20 @@ function renderBitfieldRow(seg, reg, bf, regValBig, baseRegValBig, hasBaseline) 
             </div>`;
   }
 
+  const bfAnom = bitfieldMap ? bitfieldMap.get(`${reg.name}::${bf.name}`) : null;
+  const anomCls = bfAnom ? `field-anom-${bfAnom.severity}` : '';
+  const anomBadge = bfAnom && renderInlineAnomalyBadge ? ` ${renderInlineAnomalyBadge(bfAnom)}` : '';
+
   return `
-          <tr>
+          <tr class="${anomCls}">
             <td class="bf-bits-col">${bitLabel}</td>
-            <td class="bf-name-col">${escapeHtml(bf.name)}</td>
+            <td class="bf-name-col">${escapeHtml(bf.name)}${anomBadge}</td>
             <td class="bf-val-col">${valueColHtml}</td>
             <td><span class="reg-desc">${escapeHtml(bf.description || '')}</span></td>
           </tr>`;
 }
 
-function renderRegisterCard(seg, schema, reg) {
+function renderRegisterCard(seg, schema, reg, segRuleEval = null) {
   const absFileOffset = seg.startOffset + reg.offset;
   const hwAddress = (seg.hwBaseAddress || 0) + reg.offset;
   const regValBig = readWordBigInt(seg.workingBytes, reg.offset, reg.size, seg.endianness);
@@ -192,10 +204,13 @@ function renderRegisterCard(seg, schema, reg) {
   const absOffsetStr = '@0x' + absFileOffset.toString(16).toUpperCase().padStart(4, '0');
   const relOffsetStr = '+0x' + reg.offset.toString(16).toUpperCase().padStart(2, '0');
 
-  const bitGridHtml = renderBitGrid(seg, reg, regValBig);
+  const bitfieldMap = segRuleEval?.bitfieldMap || null;
+  const regAnom = segRuleEval?.regMap?.get(reg.name) || null;
+  const bitGridHtml = renderBitGrid(seg, reg, regValBig, bitfieldMap);
   const visibleFields = (reg.fields || []).filter((bf) => !(state.hideReserved && bf.reserved));
   const bfRowsHtml =
-      visibleFields.map((bf) => renderBitfieldRow(seg, reg, bf, regValBig, baseRegValBig, hasBaseline)).join('');
+      visibleFields.map((bf) => renderBitfieldRow(seg, reg, bf, regValBig, baseRegValBig, hasBaseline, bitfieldMap))
+          .join('');
 
   const rawRegControlHtml = state.editMode ?
       `<input type="text"
@@ -211,9 +226,12 @@ function renderRegisterCard(seg, schema, reg) {
   const pinKey = `${schema.id}::${reg.name}`;
   const isPinned = state.pinnedRegs.has(pinKey);
 
+  const regAnomCls = regAnom ? `reg-anom-${regAnom.severity}` : '';
+  const regAnomBoxHtml = regAnom && renderRuleHitsBox ? renderRuleHitsBox(regAnom.hits) : '';
+
   return `
       <div class="reg-card ${isModified ? 'modified' : ''} ${isDiffBaseline ? 'diff-baseline' : ''} ${
-      isPinned ? 'pinned-card' : ''}">
+      isPinned ? 'pinned-card' : ''} ${regAnomCls}">
         <div class="reg-header">
           <div class="reg-title-group">
             <button class="btn pin-btn ${isPinned ? 'pinned' : ''}" data-pin-reg="${escapeHtml(pinKey)}" title="${
@@ -240,6 +258,7 @@ function renderRegisterCard(seg, schema, reg) {
           </div>
         </div>
 
+        ${regAnomBoxHtml}
         ${bitGridHtml}
 
         <table class="bf-table">
@@ -273,9 +292,19 @@ function renderAllSegments() {
     return;
   }
 
+  let totalErr = 0;
+  let totalWarn = 0;
+  let totalInfo = 0;
+
   const htmlParts = state.segments.map((seg) => {
     const schema = getSchemaById(seg.schemaId);
     const segModified = isSegmentModified(seg);
+    const segRuleEval = evaluateRegistersRules ?
+        evaluateRegistersRules(seg.workingBytes, schema, seg.endianness) :
+        {severity: null, counts: {error: 0, warn: 0, info: 0}, ruleHits: [], regMap: new Map(), bitfieldMap: new Map()};
+    totalErr += segRuleEval.counts?.error || 0;
+    totalWarn += segRuleEval.counts?.warn || 0;
+    totalInfo += segRuleEval.counts?.info || 0;
     const startHex = '0x' + seg.startOffset.toString(16).toUpperCase().padStart(4, '0');
     const hwBaseHex = '0x' + (seg.hwBaseAddress || 0).toString(16).toUpperCase().padStart(8, '0');
 
@@ -328,6 +357,7 @@ function renderAllSegments() {
       const baseValBig = hasBase ? readWordBigInt(seg.baselineBytes, reg.offset, reg.size, seg.endianness) : regValBig;
       const diffBase = hasBase && baseValBig !== regValBig;
 
+      if (state.diffFilterMode === 'anomalies' && !segRuleEval.regMap.has(reg.name)) return false;
       if (state.diffFilterMode === 'non-reset' && !diffReset) return false;
       if (state.diffFilterMode === 'diff-baseline' && !diffBase) return false;
 
@@ -351,7 +381,7 @@ function renderAllSegments() {
 
     const regsHtml = filteredRegs.length === 0 ?
         `<p class="hint">No registers match the current filter.</p>` :
-        filteredRegs.map((reg) => renderRegisterCard(seg, schema, reg)).join('');
+        filteredRegs.map((reg) => renderRegisterCard(seg, schema, reg, segRuleEval)).join('');
 
     return `
         <div class="segment-panel ${segModified ? 'modified' : ''}" id="panel-${seg.id}" data-seg-id="${seg.id}">
@@ -413,6 +443,16 @@ function renderAllSegments() {
   });
 
   container.innerHTML = htmlParts.join('');
+  const regAnomBadge = document.getElementById('reg-anomaly-badge');
+  if (regAnomBadge) {
+    if (totalErr + totalWarn + totalInfo > 0) {
+      regAnomBadge.classList.remove('hidden');
+      regAnomBadge.className = `hud-chip ${totalErr > 0 ? 'anomaly-err' : totalWarn > 0 ? 'anomaly-warn' : ''}`;
+      regAnomBadge.textContent = totalErr + totalWarn > 0 ? `${totalErr} Err · ${totalWarn} Warn` : `${totalInfo} Info`;
+    } else {
+      regAnomBadge.classList.add('hidden');
+    }
+  }
 }
 
 registersInternal.renderSegmentNavBar = renderSegmentNavBar;

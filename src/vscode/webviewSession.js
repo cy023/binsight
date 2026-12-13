@@ -15,7 +15,7 @@ const {
 } = require('../core/asyncScanner');
 const {PieceTable} = require('../core/pieceTable');
 const {handleHexMessage} = require('./hexHandler');
-const {getWebviewHtml} = require('./webviewHtml');
+const {getWebviewHtml, getErrorWebviewHtml} = require('./webviewHtml');
 
 let tempFileSeq = 0;
 
@@ -345,6 +345,11 @@ async function setupBinsightWebview(context, panel, filePath, options = {}, call
       }
     }, undefined, context.subscriptions);
   } catch (err) {
+    console.error('[Binsight] Failed to open file:', baseFilePath, err);
+    try {
+      panel.webview.html = getErrorWebviewHtml(baseFilePath, err?.message || String(err));
+    } catch (_) {
+    }
     vscode.window.showErrorMessage(`Binsight failed to open file: ${err.message}`);
   }
 }

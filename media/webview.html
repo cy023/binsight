@@ -82,9 +82,12 @@
 
           <select id="diff-filter-select" title="Filter registers">
             <option value="all">All Registers</option>
+            <option value="anomalies">Anomalies Only</option>
             <option value="non-reset">≠ Reset Value</option>
             <option value="diff-baseline">≠ Baseline Only</option>
           </select>
+
+          <span id="reg-anomaly-badge" class="hud-chip hidden" title="Active register rule anomalies"></span>
 
           <label class="hud-toggle" title="Show only pinned registers">
             <input type="checkbox" id="chk-pinned-only" />
@@ -119,9 +122,14 @@
           <select id="sl-schema-select" title="Struct Schema"></select>
           <input id="sl-offset-input" type="text" value="0x0000" placeholder="Offset (0x0000)" title="Start File Offset" />
           <button id="sl-endian-toggle" class="btn hud-mono" data-endian="little" title="Toggle Endianness (LE / BE)">LE</button>
+          <label class="hud-toggle warn-toggle" title="Show only struct fields matching anomaly rules">
+            <input type="checkbox" id="sl-anomalies-only" />
+            <span>Anomalies</span>
+          </label>
           <button id="sl-edit-json-btn" class="btn">Edit JSON</button>
         </div>
         <div class="cmd-group">
+          <span id="sl-anomaly-badge" class="hud-chip hidden" title="Active struct rule anomalies"></span>
           <input id="sl-search" type="text" placeholder="Filter struct members... (/)" class="search-input" />
         </div>
       </div>

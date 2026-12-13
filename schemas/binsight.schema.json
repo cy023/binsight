@@ -188,7 +188,12 @@
           "enum": ["eq", "ne", "gt", "gte", "lt", "lte", "bitmask_any", "bitmask_all"],
           "default": "eq"
         },
-        "value": { "$ref": "#/definitions/numOrHex" },
+        "value": {
+          "oneOf": [
+            { "type": "number" },
+            { "type": "string", "pattern": "^-?(0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?)$" }
+          ]
+        },
         "severity": {
           "type": "string",
           "enum": ["error", "warn", "info"],
@@ -197,7 +202,59 @@
         "message": {
           "type": "string",
           "description": "Human-readable alert message; supports {FieldName} interpolation"
+        },
+        "highlightFields": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Optional explicit field names to highlight when this rule triggers (overrides auto-attribution)"
+        },
+        "useEngineered": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, compare against formula/scale/qFormat engineered numeric value instead of raw typed value"
         }
+      },
+      "additionalProperties": false
+    },
+    "fieldExpect": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "eq": {
+          "oneOf": [
+            { "type": "number" },
+            { "type": "string", "pattern": "^-?(0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?)$" }
+          ]
+        },
+        "min": {
+          "oneOf": [
+            { "type": "number" },
+            { "type": "string", "pattern": "^-?(0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?)$" }
+          ]
+        },
+        "max": {
+          "oneOf": [
+            { "type": "number" },
+            { "type": "string", "pattern": "^-?(0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?)$" }
+          ]
+        },
+        "in": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              { "type": "number" },
+              { "type": "string", "pattern": "^-?(0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?)$" }
+            ]
+          }
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["error", "warn", "info"],
+          "default": "warn"
+        },
+        "message": { "type": "string" },
+        "useEngineered": { "type": "boolean", "default": false }
       },
       "additionalProperties": false
     },
@@ -229,6 +286,11 @@
         "enums": {
           "type": "object",
           "additionalProperties": { "type": "string" }
+        },
+        "expect": { "$ref": "#/definitions/fieldExpect" },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/anomalyRule" }
         }
       },
       "additionalProperties": false
@@ -257,6 +319,11 @@
         "enums": {
           "type": "object",
           "additionalProperties": { "type": "string" }
+        },
+        "expect": { "$ref": "#/definitions/fieldExpect" },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/anomalyRule" }
         }
       },
       "additionalProperties": false
@@ -282,6 +349,10 @@
         "fields": {
           "type": "array",
           "items": { "$ref": "#/definitions/bitField" }
+        },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/anomalyRule" }
         }
       },
       "additionalProperties": false
@@ -359,6 +430,10 @@
         "fields": {
           "type": "array",
           "items": { "$ref": "#/definitions/bitField" }
+        },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/anomalyRule" }
         }
       },
       "additionalProperties": false

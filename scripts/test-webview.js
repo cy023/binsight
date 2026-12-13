@@ -88,6 +88,7 @@ function run() {
   const htmlIds = new Set(els.keys());
   const jsFiles = [
     'src/core/codec.js',
+    'src/core/rules.js',
     'media/core/protocolRenderer.js',
     'media/core/ui.js',
     'media/core.js',
@@ -167,8 +168,9 @@ function run() {
 
   for (const rel of jsFiles) require(path.join(ROOT, rel));
   assert(typeof global.window.BinsightMath?.evalFieldExpr === 'function', 'Shared codec must attach window.BinsightMath');
+  assert(typeof global.window.BinsightRules?.evaluateStructRules === 'function', 'Shared rules must attach window.BinsightRules');
   assert.strictEqual(els.get('sl-container').innerHTML, '', 'Struct View should defer rendering until activated');
-  console.log('   ✔ All 5 tabs initialized cleanly (shared codec + lazy rendering verified)');
+  console.log('   ✔ All 5 tabs initialized cleanly (shared codec + rules + lazy rendering verified)');
 
   console.log('3. Testing Jump/Range parser, strict Read-Only, openSchemaInTab, and search highlight...');
   const {parseJumpOrRangeExpression} = Binsight.hexCodec;
@@ -186,6 +188,63 @@ function run() {
 
   Binsight.switchTab('tab-struct-view');
   assert(els.get('sl-container').innerHTML.includes('TELEMETRY'), 'Struct View should render on activation');
+
+  // Verify field-level anomaly highlighting across all 5 Webview modes
+  // 1) Struct View: feed real struct-telemetry.bin bytes (VCC=2.95V warn, HEALTH_STATE=1 error)
+  const realStructBytes = Array.from(fs.readFileSync(path.join(ROOT, 'samples/struct-telemetry.bin')));
+  dispatchWindowMessage({type: 'structSliceData', startOffset: 0, bytes: realStructBytes, baselineBytes: null});
+  const slHtml = els.get('sl-container').innerHTML;
+  assert(slHtml.includes('field-anom-error'), 'Struct View must highlight HEALTH_STATE with field-anom-error');
+  assert(slHtml.includes('field-anom-warn'), 'Struct View must highlight VCC_RAIL_V with field-anom-warn');
+  assert(!els.get('sl-anomaly-badge').classList.contains('hidden'), 'Struct View anomaly badge must be visible');
+
+  // 2) Hex Editor Schema Overlay: overlay struct-telemetry on real bytes -> anomalous byte classes
+  Binsight.hexState.state.currentHexChunk = {offset: 0, length: realStructBytes.length, totalSize: realStructBytes.length, bytes: realStructBytes};
+  Binsight.hexState.state.schemaOverlayId = 'builtin-struct-telemetry';
+  Binsight.hexState.state.schemaOverlayOffset = 0;
+  Binsight.hexRender.renderHexChunk();
+  const hexOverlayHtml = els.get('hex-rows').innerHTML;
+  assert(hexOverlayHtml.includes('schema-anom-error'), 'Hex Schema Overlay must highlight anomalous error bytes');
+  assert(hexOverlayHtml.includes('schema-anom-warn'), 'Hex Schema Overlay must highlight anomalous warn bytes');
+  Binsight.hexState.state.schemaOverlayId = '';
+  Binsight.hexState.state.currentHexChunk = {offset: 0, length: 128, totalSize: 128, bytes: new Array(128).fill(0x41)};
+
+  // 3) Registers: real reg-dma-engine.bin bytes -> CH[0].CFG warn on XFER_BYTES + live bit toggle re-eval
+  const realRegBytes = Array.from(fs.readFileSync(path.join(ROOT, 'samples/reg-dma-engine.bin')));
+  Binsight.openSchemaInTab('builtin-dma-engine', 0);
+  Binsight.switchTab('tab-registers');
+  const regSeg = Binsight.registersInternal.state.segments.find((s) => s.schemaId === 'builtin-dma-engine');
+  assert(regSeg, 'Registers segment for builtin-dma-engine must exist');
+  dispatchWindowMessage({type: 'segmentSliceData', segmentId: regSeg.id, startOffset: 0, bytes: realRegBytes, baselineBytes: null});
+  const regHtml = els.get('segments-container').innerHTML;
+  assert(regHtml.includes('reg-anom-warn'), 'Registers must highlight CH[0].CFG card with reg-anom-warn');
+  assert(regHtml.includes('bit-anom-warn'), 'Registers must highlight XFER_BYTES bit-grid cells with bit-anom-warn');
+  assert(regHtml.includes('field-anom-warn'), 'Registers must highlight XFER_BYTES bitfield row with field-anom-warn');
+
+  // 4) Protocol Analyze: real protocol-ufs-upiu.bin -> 32-bit field box + table row anomaly highlights
+  const {scanProtocolPackets} = require(path.join(ROOT, 'src/core/protocolScanner'));
+  const ufsSch = Binsight.schemas.find((s) => s.id === 'builtin-protocol-ufs-upiu');
+  const ufsScan = scanProtocolPackets(path.join(ROOT, 'samples/protocol-ufs-upiu.bin'), ufsSch, {anomaliesOnly: true});
+  assert(ufsScan.packets.length > 0, 'Sample UFS capture must have anomalous packets');
+  Binsight.switchTab('tab-protocol-analyze');
+  dispatchWindowMessage({type: 'protocolPacketsResult', result: ufsScan});
+  const protoDiagHtml = els.get('proto-diagram-wrap').innerHTML;
+  assert(
+      protoDiagHtml.includes('proto-field-box') && /field-anom-(error|warn)/.test(protoDiagHtml),
+      'Protocol Analyze must highlight anomalous 32-bit diagram boxes and field rows');
+
+  // 5) Record Trace: real trace-storage-72b-8k.bin -> Detail pane anomalous field row highlight
+  const {queryRepeatEntries} = require(path.join(ROOT, 'src/core/recordTraceScanner'));
+  const traceSch = Binsight.schemas.find((s) => s.id === 'builtin-repeat-72b-8k');
+  const traceScan = queryRepeatEntries(path.join(ROOT, 'samples/trace-storage-72b-8k.bin'), traceSch, {anomaliesOnly: true});
+  assert(traceScan.entries.length > 0, 'Sample Trace capture must have anomalous entries');
+  Binsight.switchTab('tab-record-trace');
+  dispatchWindowMessage({type: 'repeatEntriesResult', result: traceScan});
+  Binsight.modes.recordTrace.handleKeyDown({key: 'ArrowDown', preventDefault() {}});
+  const traceDetailHtml = els.get('rs-detail-wrap').innerHTML;
+  assert(/field-anom-(error|warn)/.test(traceDetailHtml), 'Record Trace detail pane must highlight anomalous field row');
+
+  Binsight.switchTab('tab-struct-view');
   postedMessages.length = 0;
   assert.strictEqual(Binsight.openSchemaInTab('builtin-struct-telemetry', 0x10), true);
   assert(postedMessages.some((m) => m.type === 'readStructSlice' && m.startOffset === 0x10),
@@ -308,11 +367,14 @@ function run() {
     const topItems = new BinsightSidebarProvider().getChildren();
     assert(topItems.some((i) => i.contextValue === 'userSchemas'));
 
-    const {getWebviewHtml} = require(path.join(ROOT, 'src/vscode/webviewHtml'));
+    const {getWebviewHtml, getErrorWebviewHtml} = require(path.join(ROOT, 'src/vscode/webviewHtml'));
     const renderedHtml = getWebviewHtml(
         ctx, {cspSource: 'vscode-resource:', asWebviewUri: (u) => u.fsPath},
-        {fileName: 'test.bin', filePath: '/tmp/test.bin', formattedSize: '4 B', schemas: []});
-    assert(renderedHtml.includes('styles/base.css') && renderedHtml.includes('codec.js'));
+        {fileName: 'test$&$$.bin', filePath: '/tmp/test$&$$.bin', formattedSize: '4 B', schemas: []});
+    assert(renderedHtml.includes('styles/base.css') && renderedHtml.includes('codec.js') && renderedHtml.includes('rules.js'));
+    assert(renderedHtml.includes('test$&$$.bin'), 'replaceAll must preserve $& and $$ literally without corrupting JSON');
+    const errHtml = getErrorWebviewHtml('/tmp/bad.bin', 'ENOENT <script>');
+    assert(errHtml.includes('Binsight failed to open file') && !errHtml.includes('<script>'));
 
     const {handleHexMessage} = require(path.join(ROOT, 'src/vscode/hexHandler'));
     const {PieceTable} = require(path.join(ROOT, 'src/core/pieceTable'));

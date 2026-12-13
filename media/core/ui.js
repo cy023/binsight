@@ -95,6 +95,14 @@ function renderRuleHitsBox(ruleHits) {
   return `<div class="rule-hits-box">${items}</div>`;
 }
 
+function renderInlineAnomalyBadge(anom) {
+  if (!anom || !anom.severity) return '';
+  const sev = anom.severity;
+  const label = sev === 'error' ? 'ERR' : sev === 'warn' ? 'WARN' : 'INFO';
+  const tip = (anom.hits || []).map((h) => `[${h.severity.toUpperCase()}] ${h.name}: ${h.message}`).join('\n');
+  return `<span class="anom-pill sev-${escapeHtml(sev)}" title="${escapeHtml(tip)}">${label}</span>`;
+}
+
 function updateAnomalyBar(barId, badgeId, counts) {
   const bar = document.getElementById(barId);
   const badge = document.getElementById(badgeId);
@@ -437,6 +445,7 @@ function initResizableTableColumns(tableEl, stateKey, onReset = null) {
     initSplitResizer,
     initResizableTableColumns,
     renderRuleHitsBox,
+    renderInlineAnomalyBadge,
     updateAnomalyBar,
     findNextAnomalyMatch,
     openPasteHexModal: (prefill = null) => openPasteHexModalFn?.(prefill),

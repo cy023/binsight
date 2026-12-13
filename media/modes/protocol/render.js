@@ -5,6 +5,8 @@ const {
   decodeEntryFieldValue,
   updatePagination,
   renderRuleHitsBox,
+  renderInlineAnomalyBadge,
+  buildFieldAnomalyMap,
   updateAnomalyBar,
   escapeHtml,
   resolveProtocolPacketSpec,
@@ -13,7 +15,7 @@ const {
 } = B;
 const {els, state, requestProtocolScan, saveProtocolState} = B.protoState;
 
-function renderPayloadSection(pkt, variant, sch) {
+function renderPayloadSection(pkt, variant, sch, payloadAnomalies = null) {
   if (!pkt.payloadBytes || pkt.payloadBytes.length === 0) return '';
   const payloadBaseOff = pkt.fileOffset + (pkt.headerSize || 32);
   const ps = resolvePayloadSchema(pkt.headerBytes, variant, sch);
@@ -28,13 +30,16 @@ function renderPayloadSection(pkt, variant, sch) {
               const absOff = payloadBaseOff + f.offset;
               const offHex = toHex(absOff, 4);
               const {hex: hexStr, decoded: decodedStr} = decodeEntryFieldValue(pkt.payloadBytes, f, endian);
+              const anom = payloadAnomalies ? payloadAnomalies.get(f.name) : null;
+              const anomCls = anom ? `field-anom-${anom.severity}` : '';
+              const anomBadge = anom && renderInlineAnomalyBadge ? ` ${renderInlineAnomalyBadge(anom)}` : '';
               return `
-          <tr>
+          <tr class="${anomCls}">
             <td class="bf-mono" style="color:var(--muted);">+0x${
                   f.offset.toString(16).toUpperCase().padStart(
                       2, '0')} <span class="jump-offset-link" data-jump-file-offset="${absOff}" data-jump-length="${
                   f.size || 1}" title="Jump to Hex Editor (@${offHex})">@${offHex}</span></td>
-            <td class="bf-mono"><strong>${escapeHtml(f.name)}</strong></td>
+            <td class="bf-mono"><strong>${escapeHtml(f.name)}</strong>${anomBadge}</td>
             <td class="bf-mono">${escapeHtml(hexStr)}</td>
             <td class="bf-mono" style="color:var(--accent);font-weight:600;">${escapeHtml(decodedStr)}</td>
             <td><span class="reg-desc">${escapeHtml(f.description || '')}</span></td>
@@ -97,9 +102,11 @@ function renderProtocolDiagram(pkt, sch) {
       </div>`;
 
   const fieldQ = els.fieldSearch ? els.fieldSearch.value.trim().toLowerCase() : '';
+  const entryAnomalies = buildFieldAnomalyMap ? buildFieldAnomalyMap(pkt.ruleHits, 'entry') : new Map();
+  const payloadAnomalies = buildFieldAnomalyMap ? buildFieldAnomalyMap(pkt.ruleHits, 'payload') : new Map();
   const {gridHtml, allDecoded: allDecodedRows} = renderProtocolWordGrid(
       pkt.headerBytes, activeRows, sch.endianness || 'big',
-      {hideRsvd, fieldQ, selectedField: state.selectedProtoField, interactive: true});
+      {hideRsvd, fieldQ, selectedField: state.selectedProtoField, interactive: true, fieldAnomalies: entryAnomalies});
 
   const detailRowsHtml =
       allDecodedRows.filter((item) => !(hideRsvd && item.f.reserved) && (!fieldQ || item.matchesSearch))
@@ -108,11 +115,13 @@ function renderProtocolDiagram(pkt, sch) {
                 state.selectedProtoField && state.selectedProtoField.row === item.row &&
                 state.selectedProtoField.msb === item.f.msb;
             const bitLbl = item.f.msb === item.f.lsb ? `[${item.f.msb}]` : `[${item.f.msb}:${item.f.lsb}]`;
+            const anomCls = item.anom ? `field-anom-${item.anom.severity}` : '';
+            const anomBadge = item.anom && renderInlineAnomalyBadge ? ` ${renderInlineAnomalyBadge(item.anom)}` : '';
             return `
-          <tr class="entry-row ${isActive ? 'selected' : ''}" data-proto-row="${item.row}" data-proto-msb="${
+          <tr class="entry-row ${isActive ? 'selected' : ''} ${anomCls}" data-proto-row="${item.row}" data-proto-msb="${
                 item.f.msb}">
             <td class="bf-mono" style="color:var(--muted);">DW${item.row} ${bitLbl}</td>
-            <td class="bf-mono"><strong>${escapeHtml(item.f.name)}</strong></td>
+            <td class="bf-mono"><strong>${escapeHtml(item.f.name)}</strong>${anomBadge}</td>
             <td class="bf-mono">${escapeHtml(item.rep.hexStr)}</td>
             <td class="bf-mono" style="color:var(--accent);">${
                 escapeHtml(item.rep.enumName || item.rep.engineeredStr || item.rep.uintStr)}</td>
@@ -121,7 +130,7 @@ function renderProtocolDiagram(pkt, sch) {
           })
           .join('');
 
-  const payloadHtml = renderPayloadSection(pkt, variant, sch);
+  const payloadHtml = renderPayloadSection(pkt, variant, sch, payloadAnomalies);
   const showDetails = els.showDetails ? els.showDetails.checked : true;
   const detailsSectionHtml = showDetails ? `<div style="margin-top:8px;">
            <table class="data-table">

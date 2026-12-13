@@ -396,3 +396,59 @@ tr.diff-baseline td:first-child {
     position: static;
   }
 }
+
+/* Unified Field-Level Anomaly Highlights */
+.anom-pill {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: middle;
+  letter-spacing: 0.3px;
+}
+
+.anom-pill.sev-error {
+  color: var(--diff);
+  background: rgba(241, 76, 76, 0.18);
+  border: 1px solid rgba(241, 76, 76, 0.55);
+}
+
+.anom-pill.sev-warn {
+  color: var(--warn);
+  background: rgba(204, 167, 0, 0.18);
+  border: 1px solid rgba(204, 167, 0, 0.55);
+}
+
+.anom-pill.sev-info {
+  color: var(--accent);
+  background: rgba(55, 148, 255, 0.16);
+  border: 1px solid rgba(55, 148, 255, 0.45);
+}
+
+tr.field-anom-error td {
+  background: rgba(241, 76, 76, 0.10);
+}
+
+tr.field-anom-error td:first-child {
+  box-shadow: inset 3px 0 0 var(--diff);
+}
+
+tr.field-anom-warn td {
+  background: rgba(204, 167, 0, 0.10);
+}
+
+tr.field-anom-warn td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+tr.field-anom-info td {
+  background: rgba(55, 148, 255, 0.08);
+}
+
+tr.field-anom-info td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
