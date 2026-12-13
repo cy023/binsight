@@ -24,13 +24,13 @@ This repository implements **Binsight**, a zero-dependency, offline-first binary
   - `binaryIo.js` / `binaryAnalysis.js`: Bounded-LRU Intel HEX/text decoding, on-demand chunk I/O, patch overlay & save (`binaryIo.js`), plus search/diff/CRC32/entropy (`binaryAnalysis.js`).
   - `pieceTable.js`: O(pieces) in-memory editing + 200-step undo/redo + atomic `.bak` save.
   - `analyzer.js` / `configDiscovery.js` / `registerParser.js`: File analysis, 3-layer schema discovery with `raw.id` override (`Workspace > User > Built-in`), `loadErrors`, `match.magic`/`filePatterns` (unmatched → Hex Editor), strict Schema 1.0 parsing.
-  - `recordTraceScanner.js` / `protocolScanner.js` / `rules.js`: Paged block-aligned scanning, 256 KB read-ahead packet scanning, and isomorphic declarative `rules.js` (`window.BinsightRules`) supporting field inline `expect`/`rules`, `register.rules`, `when` expressions (including `REG.FIELD`), `highlightFields`, `useEngineered`, `{Field}` interpolation, and unified protocol spec/payload resolution across all 5 modes & CLI/MCP.
+  - `recordTraceScanner.js` / `protocolScanner.js` / `traceAnalytics.js` / `protocolAnalytics.js` / `rules.js`: Paged block-aligned scanning, 256 KB read-ahead packet scanning, streaming ring-buffer wrap-around/seq-gap/ts-regression/latency analytics, protocol Tag correlation (`CMD↔DATA↔RESP`), and isomorphic declarative `rules.js` (`window.BinsightRules`) supporting `expect`/`checksum`/`rules`, `register.rules`, `when` expressions (`REG.FIELD`), `highlightFields`, `useEngineered`, and `{Field}` interpolation across all 5 modes & CLI/MCP.
   - `asyncScanner.js` / `scanWorker.js`: Non-blocking `worker_threads` offloading for large files (>= 4 MB) with `AbortSignal` cancellation and `PieceTable` overlay serialization.
 - **Standalone CLI & MCP Layer (`src/cli/`)** — Pure Node.js, excluded from VSIX:
   - `diagnose.js`: Token-efficient AI diagnostic report engine (powered by `src/core/codec.js`).
-  - `actions.js`: Unified 8-operation action layer (`diagnose`, `read`, `search`, `trace`, `protocol`, `diff`, `schemas`, `validateSchemas`).
+  - `actions.js`: Unified 9-operation action layer (`diagnose`, `read`, `search`, `trace`, `protocol`, `context`, `diff`, `schemas`, `validateSchemas`), omitting raw byte dumps by default on trace/protocol queries.
   - `cli.js`: Single-entrypoint CLI (`binsight` + `binsight mcp`).
-  - `mcpServer.js`: Thin stdio JSON-RPC MCP adapter (8 tools including `binsight_validate_schema`) invoked via `binsight mcp`.
+  - `mcpServer.js`: Thin stdio JSON-RPC MCP adapter (9 tools including `binsight_validate_schema` and `binsight_context_window`) invoked via `binsight mcp`.
 - **VS Code Extension Layer (`src/vscode/`)** — Packaged in VSIX only:
   - `extension.js`: Activation, Custom Editor (`binsight.binaryPreview`), dynamic status bar, commands (`reopenAsText`, `createUserSchema`, `openUserSchemasFolder`).
   - `webviewSession.js`: Webview lifecycle, message router Map, async worker cancellation, `sourceKind` tracking (`binary`/`text-hex`/`scratchpad`), `*.binsight.json` hot-reload, temp cleanup.
@@ -51,7 +51,7 @@ This repository implements **Binsight**, a zero-dependency, offline-first binary
 
 ## Verification Commands
 ```bash
-python3 scripts/verify-all.py    # Runs 23 backend/CLI/MCP/validator/worker suites + Webview checks + VSIX/CLI packaging boundary + E2E install/validate/MCP smoke test
+python3 scripts/verify-all.py    # Runs 24 backend/CLI/MCP/validator/worker suites + Webview checks + VSIX/CLI packaging boundary + E2E install/validate/MCP smoke test
 ```
 
 For complete system and schema specifications, see [docs/SPEC.md](docs/SPEC.md), [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md), and [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md).

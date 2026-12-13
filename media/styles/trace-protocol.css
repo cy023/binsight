@@ -255,3 +255,56 @@
   border-color: var(--accent);
   background: rgba(55, 148, 255, 0.14);
 }
+
+/* Trace Analytics & Protocol Correlation Strip */
+.analytics-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-card);
+}
+
+.analytics-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subcard);
+  color: var(--vscode-foreground);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+button.analytics-chip {
+  cursor: pointer;
+}
+
+button.analytics-chip:hover {
+  background: var(--hover-bg);
+}
+
+.analytics-chip.sev-error {
+  color: var(--diff);
+  border-color: rgba(241, 76, 76, 0.55);
+  background: rgba(241, 76, 76, 0.12);
+}
+
+.analytics-chip.sev-warn {
+  color: var(--warn);
+  border-color: rgba(204, 167, 0, 0.55);
+  background: rgba(204, 167, 0, 0.12);
+}
+
+.analytics-chip.sev-info {
+  color: var(--accent);
+  border-color: rgba(55, 148, 255, 0.5);
+  background: rgba(55, 148, 255, 0.12);
+}

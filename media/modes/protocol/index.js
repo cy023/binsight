@@ -46,7 +46,23 @@ B.modes.protocolAnalyze = {
         renderProtocolView();
       }
     });
+    document.getElementById('proto-corr-bar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-proto-jump-pkt]');
+      if (!btn) return;
+      const pktIdx = Number(btn.dataset.protoJumpPkt);
+      if (Number.isFinite(pktIdx) && pktIdx >= 0) {
+        if (els.typeFilter && els.typeFilter.value !== 'all') els.typeFilter.value = 'all';
+        if (els.anomaliesOnly && els.anomaliesOnly.checked) els.anomaliesOnly.checked = false;
+        jumpToProtocolEntry(pktIdx);
+      }
+    });
     document.getElementById('proto-diagram-wrap')?.addEventListener('click', (e) => {
+      const jumpBtn = e.target.closest('[data-proto-jump-pkt]');
+      if (jumpBtn) {
+        const pktIdx = Number(jumpBtn.dataset.protoJumpPkt);
+        if (Number.isFinite(pktIdx) && pktIdx >= 0) jumpToProtocolEntry(pktIdx);
+        return;
+      }
       if (e.target.closest('[data-jump-file-offset]')) return;
       const box = e.target.closest('[data-proto-row]');
       if (box) {
@@ -186,6 +202,8 @@ B.modes.protocolAnalyze = {
       return false;
     }
     if (msg.type === 'protocolPacketsResult' && msg.result) {
+      if (msg.result.correlation) state.lastCorrelation = msg.result.correlation;
+      else if (state.lastCorrelation) msg.result.correlation = state.lastCorrelation;
       state.protoResult = msg.result;
       state.selectedProtoIdx = state.pendingSelectMatchIdx !== null ? state.pendingSelectMatchIdx : 0;
       state.pendingSelectMatchIdx = null;

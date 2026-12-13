@@ -11,6 +11,7 @@ const VALID_FIELD_TYPES =
     new Set(['uint', 'int', 'hex', 'bin', 'float', 'fixed', 'scaled', 'ascii', 'utf16be', 'utf16le', 'enum']);
 const VALID_ACCESS = new Set(['RW', 'RO', 'WO', 'W1C', 'RC']);
 const VALID_SEVERITIES = new Set(['error', 'warn', 'info']);
+const VALID_CHECKSUM_ALGOS = new Set(['crc32', 'crc16_ccitt', 'crc16_modbus', 'sum8', 'sum16', 'xor8']);
 
 const LEGACY_ALIAS_MAP = {
   bitfields: 'fields',
@@ -26,7 +27,9 @@ const ALLOWED_ROOT_BY_MODE = {
   registers: new Set([...ALLOWED_ROOT_COMMON, 'registers', 'groups']),
   'struct-view': new Set([...ALLOWED_ROOT_COMMON, 'structSize', 'fields']),
   'record-trace': new Set([...ALLOWED_ROOT_COMMON, 'blockSize', 'entrySize', 'discriminator', 'variants', 'defaultVariant']),
-  'protocol-analyze': new Set([...ALLOWED_ROOT_COMMON, 'wordWidth', 'packetFraming', 'discriminator', 'payloadSchemas', 'variants'])
+  'protocol-analyze': new Set([
+    ...ALLOWED_ROOT_COMMON, 'wordWidth', 'packetFraming', 'correlation', 'discriminator', 'payloadSchemas', 'variants'
+  ])
 };
 
 const ALLOWED_MATCH = new Set(['filePatterns', 'magic']);
@@ -37,13 +40,15 @@ const ALLOWED_RULE = new Set([
   'useEngineered'
 ]);
 const ALLOWED_EXPECT = new Set(['eq', 'min', 'max', 'in', 'severity', 'message', 'useEngineered']);
+const ALLOWED_CHECKSUM = new Set(['algo', 'start', 'end', 'length', 'severity', 'message']);
+const ALLOWED_CORRELATION = new Set(['tagOffset', 'tagSize', 'requestTypes', 'responseTypes', 'dataTypes']);
 const ALLOWED_BITFIELD = new Set([
   'name', 'bits', 'type', 'reserved', 'allowOverlap', 'scale', 'valueOffset', 'unit', 'qFormat', 'formula', 'description',
   'enums', 'expect', 'rules'
 ]);
 const ALLOWED_ENTRY_FIELD = new Set([
   'name', 'offset', 'size', 'endianness', 'type', 'allowOverlap', 'scale', 'valueOffset', 'unit', 'qFormat', 'formula',
-  'description', 'enums', 'expect', 'rules'
+  'description', 'enums', 'expect', 'checksum', 'rules'
 ]);
 const ALLOWED_REGISTER = new Set([
   'name', 'offset', 'size', 'count', 'stride', 'access', 'resetValue', 'allowOverlap', 'type', 'description', 'fields',
@@ -143,6 +148,59 @@ function validateFieldExpect(expect, locPath, fieldName, rep) {
           'EXPECT_VALUE_INVALID', `${locPath}.in`, fieldName || 'in',
           `"expect.in" on "${fieldName || locPath}" must be a non-empty array of numbers or hex strings.`);
     }
+  }
+}
+
+function validateFieldChecksum(cs, locPath, fieldName, fieldOffset, maxByteSpan, rep) {
+  if (cs === undefined || cs === null) return;
+  if (typeof cs !== 'object' || Array.isArray(cs)) {
+    rep.error('CHECKSUM_INVALID', locPath, fieldName || 'checksum', `"checksum" on "${fieldName || locPath}" must be an object.`);
+    return;
+  }
+  checkAllowedKeys(cs, ALLOWED_CHECKSUM, locPath, rep);
+  const algo = String(cs.algo || '').toLowerCase();
+  if (!VALID_CHECKSUM_ALGOS.has(algo)) {
+    rep.error(
+        'CHECKSUM_ALGO_INVALID', `${locPath}.algo`, String(cs.algo || 'algo'),
+        `Unsupported checksum algo "${cs.algo}". Expected one of: ${[...VALID_CHECKSUM_ALGOS].join(', ')}.`);
+  }
+  if (cs.severity !== undefined && !VALID_SEVERITIES.has(String(cs.severity))) {
+    rep.warn(
+        'RULE_INVALID_SEVERITY', `${locPath}.severity`, String(cs.severity),
+        `Unknown checksum severity "${cs.severity}"; expected error, warn, or info.`);
+  }
+  const start = cs.start !== undefined ? parseNumStrict(cs.start) : 0;
+  if (start === null || start < 0) {
+    rep.error('CHECKSUM_RANGE_INVALID', `${locPath}.start`, fieldName || 'start', `"checksum.start" must be a non-negative integer.`);
+    return;
+  }
+  let end;
+  if (cs.length !== undefined) {
+    const len = parseNumStrict(cs.length);
+    if (len === null || len < 1) {
+      rep.error('CHECKSUM_RANGE_INVALID', `${locPath}.length`, fieldName || 'length', `"checksum.length" must be a positive integer.`);
+      return;
+    }
+    end = start + len;
+  } else if (cs.end !== undefined) {
+    end = parseNumStrict(cs.end);
+    if (end === null || end <= start) {
+      rep.error('CHECKSUM_RANGE_INVALID', `${locPath}.end`, fieldName || 'end', `"checksum.end" must be greater than start (${start}).`);
+      return;
+    }
+  } else {
+    end = fieldOffset;
+    if (end <= start) {
+      rep.error(
+          'CHECKSUM_RANGE_INVALID', locPath, fieldName || 'checksum',
+          `Default checksum range [${start}..${end}) is empty; specify "end" or "length".`);
+      return;
+    }
+  }
+  if (maxByteSpan !== null && maxByteSpan > 0 && end > maxByteSpan) {
+    rep.error(
+        'CHECKSUM_RANGE_INVALID', locPath, fieldName || 'checksum',
+        `Checksum range [${start}..${end}) exceeds container size (${maxByteSpan}B).`);
   }
 }
 
@@ -320,6 +378,7 @@ function validateEntryFields(fields, locPath, maxByteSpan, parentAllowOverlap, r
     spans.push({name: f.name || `#${idx}`, start: off, end: off + size, allow: Boolean(f.allowOverlap), path: p});
     validateCodecProps(f, size * 8, p, rep);
     validateFieldExpect(f.expect, `${p}.expect`, f.name, rep);
+    validateFieldChecksum(f.checksum, `${p}.checksum`, f.name, off, maxByteSpan, rep);
     if (f.rules !== undefined) {
       const fScope = f.name ? new Set([f.name]) : null;
       validateRulesList(f.rules, `${p}.rules`, fScope, rep, {implicitField: f.name || null});
@@ -737,6 +796,9 @@ function validateBinsightSchema(raw) {
     }
     if (raw.discriminator) {
       checkAllowedKeys(raw.discriminator, ALLOWED_DISC, '$.discriminator', rep);
+    }
+    if (raw.correlation && typeof raw.correlation === 'object') {
+      checkAllowedKeys(raw.correlation, ALLOWED_CORRELATION, '$.correlation', rep);
     }
 
     const payloadSchemaKeys = new Set();

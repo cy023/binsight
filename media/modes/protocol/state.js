@@ -22,6 +22,7 @@ const els = {
 
 const state = {
   protoResult: report.initialProtocolResult || null,
+  lastCorrelation: report.initialProtocolResult?.correlation || null,
   protoPage: 0,
   selectedProtoIdx: 0,
   pendingSelectMatchIdx: null,

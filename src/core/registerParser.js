@@ -113,6 +113,15 @@ function normalizeEntryFieldList(rawFields) {
       enums: normalizeEnumsMap(f.enums),
       allowOverlap: Boolean(f.allowOverlap),
       expect: f.expect && typeof f.expect === 'object' ? f.expect : null,
+      checksum: f.checksum && typeof f.checksum === 'object' ? {
+        algo: String(f.checksum.algo).toLowerCase(),
+        start: f.checksum.start !== undefined ? parseNumber(f.checksum.start, 0) : 0,
+        end: f.checksum.length !== undefined ?
+            (f.checksum.start !== undefined ? parseNumber(f.checksum.start, 0) : 0) + parseNumber(f.checksum.length, 0) :
+            (f.checksum.end !== undefined ? parseNumber(f.checksum.end, offset) : offset),
+        severity: f.checksum.severity || 'error',
+        message: f.checksum.message || null
+      } : null,
       rules: Array.isArray(f.rules) ? f.rules : []
     };
   });
@@ -260,6 +269,19 @@ function parseBinsightSchema(input, idOverride = null, filePath = null) {
       ...baseMeta,
       wordWidth: parseNumber(raw.wordWidth, 4),
       packetFraming: framing,
+      correlation: raw.correlation && typeof raw.correlation === 'object' ? {
+        tagOffset: raw.correlation.tagOffset !== undefined ? parseNumber(raw.correlation.tagOffset, 3) : 3,
+        tagSize: Math.max(1, Math.min(4, parseNumber(raw.correlation.tagSize, 1))),
+        requestTypes: Array.isArray(raw.correlation.requestTypes) ?
+            raw.correlation.requestTypes.map((v) => '0x' + parseNumber(v, 0).toString(16).toUpperCase().padStart(2, '0')) :
+            null,
+        responseTypes: Array.isArray(raw.correlation.responseTypes) ?
+            raw.correlation.responseTypes.map((v) => '0x' + parseNumber(v, 0).toString(16).toUpperCase().padStart(2, '0')) :
+            null,
+        dataTypes: Array.isArray(raw.correlation.dataTypes) ?
+            raw.correlation.dataTypes.map((v) => '0x' + parseNumber(v, 0).toString(16).toUpperCase().padStart(2, '0')) :
+            null
+      } : null,
       byteSpan: framing.headerSize,
       discriminator: normalizeDiscriminator(raw.discriminator, 0x3f),
       payloadSchemas,

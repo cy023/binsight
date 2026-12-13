@@ -31,6 +31,7 @@ const rsHideSkipped = document.getElementById('rs-hide-skipped');
 const rsAnomaliesOnly = document.getElementById('rs-anomalies-only');
 const rsBlockInput = document.getElementById('rs-block-input');
 let repeatResult = report.initialRepeatResult || null;
+let lastTraceAnalytics = report.initialRepeatResult?.analytics || null;
 let repeatPage = 0;
 let selectedRepeatIdx = -1;
 let pendingSelectRepeatIdx = null;
@@ -139,6 +140,44 @@ function renderRecordTraceView() {
       `${repeatResult.page + 1} / ${repeatResult.totalPages} (${repeatResult.matchedCount.toLocaleString()})`);
 
   updateAnomalyBar('rs-anomaly-bar', 'rs-anomaly-badge', repeatResult.anomalyCounts);
+
+  const analyticsBar = document.getElementById('rs-analytics-bar');
+  if (analyticsBar) {
+    const an = repeatResult.analytics || lastTraceAnalytics;
+    const chips = [];
+    if (an?.wrapAround?.detected) {
+      const w = an.wrapAround;
+      chips.push(`<button class="analytics-chip sev-info" data-rs-jump-slot="${w.newestIndex}" title="Ring buffer wrap detected (${
+          escapeHtml(w.basis)}): newest #${w.newestIndex} (${w.newestValue}) → oldest #${w.oldestIndex} (${
+          w.oldestValue})">⟳ Wrap · Newest #${w.newestIndex}</button>`);
+    }
+    if (an?.sequenceGapCount > 0) {
+      const firstGap = an.sequenceGaps?.[0];
+      chips.push(`<button class="analytics-chip sev-warn" data-rs-jump-slot="${firstGap ? firstGap.index : 0}" title="Jump to first sequence gap (${
+          firstGap ? `${firstGap.prevSeq} → ${firstGap.curSeq}` : ''})">⚠ ${an.sequenceGapCount} Seq Gap${
+          an.sequenceGapCount > 1 ? 's' : ''}</button>`);
+    }
+    if (an?.timestampRegressionCount > 0) {
+      const firstReg = an.timestampRegressions?.[0];
+      chips.push(`<button class="analytics-chip sev-error" data-rs-jump-slot="${firstReg ? firstReg.index : 0}" title="Jump to first timestamp regression">⚠ ${
+          an.timestampRegressionCount} TS Regress</button>`);
+    }
+    if (an?.latency) {
+      const l = an.latency;
+      const u = l.unit ? ` ${escapeHtml(l.unit)}` : '';
+      const slow = l.topSlowest?.[0];
+      chips.push(`<button class="analytics-chip" data-rs-jump-slot="${slow ? slow.index : 0}" title="Latency ${
+          escapeHtml(l.field)} (${l.count} samples) · Click to jump to slowest #${slow ? slow.index : 0}">Lat P50:${
+          l.p50} / P95:${l.p95} / Max:${l.max}${u}</button>`);
+    }
+    if (chips.length > 0) {
+      analyticsBar.innerHTML = chips.join('');
+      analyticsBar.classList.remove('hidden');
+    } else {
+      analyticsBar.innerHTML = '';
+      analyticsBar.classList.add('hidden');
+    }
+  }
 
   const entries = repeatResult.entries || [];
   const layoutEl = tableWrap.parentElement;
@@ -301,6 +340,26 @@ B.modes.recordTrace = {
       saveRepeatState();
       requestRepeatQuery(0);
     });
+    document.getElementById('rs-analytics-bar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rs-jump-slot]');
+      if (!btn || !repeatResult) return;
+      const slotIdx = Number(btn.dataset.rsJumpSlot);
+      if (!Number.isFinite(slotIdx) || slotIdx < 0) return;
+      const localIdx = (repeatResult.entries || []).findIndex((ent) => ent.index === slotIdx);
+      if (localIdx >= 0) {
+        selectedRepeatIdx = localIdx;
+        renderRecordTraceView();
+        document.querySelector(`#rs-table-wrap [data-rs-idx="${localIdx}"]`)?.scrollIntoView({block: 'nearest'});
+      } else {
+        const pSize = repeatResult.pageSize || 100;
+        pendingSelectRepeatIdx = slotIdx % pSize;
+        if (rsAnomaliesOnly) rsAnomaliesOnly.checked = false;
+        if (rsHideSkipped) rsHideSkipped.checked = false;
+        if (rsTypeFilter) rsTypeFilter.value = 'all';
+        if (rsBlockInput) rsBlockInput.value = '';
+        requestRepeatQuery(Math.floor(slotIdx / pSize));
+      }
+    });
     document.getElementById('rs-prev-err')?.addEventListener('click', () => jumpToRepeatAnomaly(-1));
     document.getElementById('rs-next-err')?.addEventListener('click', () => jumpToRepeatAnomaly(1));
     document.getElementById('rs-prev-page')?.addEventListener('click', () => requestRepeatQuery(repeatPage - 1));
@@ -398,6 +457,8 @@ B.modes.recordTrace = {
       return false;
     }
     if (msg.type === 'repeatEntriesResult' && msg.result) {
+      if (msg.result.analytics) lastTraceAnalytics = msg.result.analytics;
+      else if (lastTraceAnalytics) msg.result.analytics = lastTraceAnalytics;
       repeatResult = msg.result;
       if (pendingSelectRepeatIdx !== null) {
         selectedRepeatIdx = pendingSelectRepeatIdx;

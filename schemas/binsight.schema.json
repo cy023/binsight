@@ -74,6 +74,7 @@
       "default": 4
     },
     "packetFraming": { "$ref": "#/definitions/packetFramingSpec" },
+    "correlation": { "$ref": "#/definitions/protocolCorrelation" },
     "payloadSchemas": {
       "type": "object",
       "additionalProperties": { "$ref": "#/definitions/payloadSchema" }
@@ -258,6 +259,39 @@
       },
       "additionalProperties": false
     },
+    "fieldChecksum": {
+      "type": "object",
+      "required": ["algo"],
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "algo": {
+          "type": "string",
+          "enum": ["crc32", "crc16_ccitt", "crc16_modbus", "sum8", "sum16", "xor8"]
+        },
+        "start": { "$ref": "#/definitions/numOrHex" },
+        "end": { "$ref": "#/definitions/numOrHex" },
+        "length": { "type": "integer", "minimum": 1 },
+        "severity": {
+          "type": "string",
+          "enum": ["error", "warn", "info"],
+          "default": "error"
+        },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "protocolCorrelation": {
+      "type": "object",
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "tagOffset": { "$ref": "#/definitions/numOrHex" },
+        "tagSize": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "requestTypes": { "type": "array", "items": { "$ref": "#/definitions/numOrHex" } },
+        "responseTypes": { "type": "array", "items": { "$ref": "#/definitions/numOrHex" } },
+        "dataTypes": { "type": "array", "items": { "$ref": "#/definitions/numOrHex" } }
+      },
+      "additionalProperties": false
+    },
     "bitField": {
       "type": "object",
       "required": ["name", "bits"],
@@ -321,6 +355,7 @@
           "additionalProperties": { "type": "string" }
         },
         "expect": { "$ref": "#/definitions/fieldExpect" },
+        "checksum": { "$ref": "#/definitions/fieldChecksum" },
         "rules": {
           "type": "array",
           "items": { "$ref": "#/definitions/anomalyRule" }

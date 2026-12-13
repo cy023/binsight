@@ -4,6 +4,8 @@ const {analyzeFile, readFileChunk, analyzeByteStats, scanBaselineDiffs, queryRep
 const {resolveBinaryPath} = require('../core/binaryIo');
 const {readWordBigInt, extractBitfield, computeFieldRepresentations, decodeEntryFieldValue} = require('../core/codec');
 const {evaluateStructRules, evaluateRegistersRules} = require('../core/rules');
+const {analyzeRecordTrace} = require('../core/traceAnalytics');
+const {correlateProtocolPackets} = require('../core/protocolAnalytics');
 
 function filterByAiSummary(items, nameKey, aiCfg) {
   if (!aiCfg) return items;
@@ -130,14 +132,16 @@ function summarizeByMode(mode, {absPath, report, schema, options}) {
     const maxFlow = Math.max(1, Math.min(Number(options.maxFlowItems || 100), 500));
     const allRes = report.initialRepeatResult || queryRepeatEntries(absPath, schema, {page: 0, pageSize: maxFlow});
     const anomRes = queryRepeatEntries(absPath, schema, {page: 0, pageSize: maxAnomalies, anomaliesOnly: true});
+    const analytics = analyzeRecordTrace(absPath, schema, {maxIssues: maxAnomalies});
     const summary = {
       totalSlots: allRes.totalSlots,
       matchedCount: allRes.matchedCount,
       anomalyCounts: allRes.anomalyCounts,
+      analytics,
       anomalousEntries: (anomRes.entries || []).map((e) => ({
         index: e.index,
         offset: '0x' + e.fileOffset.toString(16).toUpperCase(),
-        type: e.typeName,
+        type: e.typeName || e.variantName,
         severity: e.severity,
         ruleHits: e.ruleHits,
         summary: e.summary
@@ -158,12 +162,14 @@ function summarizeByMode(mode, {absPath, report, schema, options}) {
     const maxAnomalies = options.maxAnomalies || 25;
     const includeFlow = Boolean(options.includeFlow);
     const maxFlow = Math.max(1, Math.min(Number(options.maxFlowItems || 100), 500));
-    const allRes = includeFlow ? scanProtocolPackets(absPath, schema, {limit: maxFlow}) :
-                                 (report.initialProtocolResult || scanProtocolPackets(absPath, schema, {limit: 50}));
-    const anomRes = scanProtocolPackets(absPath, schema, {anomaliesOnly: true, limit: maxAnomalies});
+    const allRes = includeFlow ? scanProtocolPackets(absPath, schema, {pageSize: maxFlow}) :
+                                 (report.initialProtocolResult || scanProtocolPackets(absPath, schema, {pageSize: 50}));
+    const anomRes = scanProtocolPackets(absPath, schema, {anomaliesOnly: true, pageSize: maxAnomalies});
+    const correlation = correlateProtocolPackets(absPath, schema, {maxIssues: maxAnomalies});
     const summary = {
       totalPackets: allRes.totalPackets,
       anomalyCounts: allRes.anomalyCounts,
+      correlation,
       anomalousPackets: (anomRes.packets || []).map((p) => ({
         index: p.index,
         offset: '0x' + Number(p.fileOffset ?? p.offset ?? 0).toString(16).toUpperCase(),

@@ -19,6 +19,7 @@ const {
   extractBitfield,
   toSignedBigInt,
   decodeTypedFieldNumber,
+  computeChecksum,
   evalRuleExpr,
   parseRuleExprIdentifiers
 } = codec;
@@ -127,7 +128,7 @@ function resolveProtocolPacketSpec(bytes, protoSch) {
 
 function hasFieldRules(fields) {
   return Array.isArray(fields) &&
-      fields.some((f) => Boolean(f && (f.expect || (Array.isArray(f.rules) && f.rules.length > 0))));
+      fields.some((f) => Boolean(f && (f.expect || f.checksum || (Array.isArray(f.rules) && f.rules.length > 0))));
 }
 
 function hasRowsFieldRules(rows) {
@@ -147,6 +148,19 @@ function collectInlineRulesFromFields(fields, scope) {
           severity: f.expect.severity || 'warn',
           message: f.expect.message || null,
           useEngineered: Boolean(f.expect.useEngineered),
+          highlightFields: [f.name]
+        },
+        scope
+      });
+    }
+    if (f.checksum && typeof f.checksum === 'object' && f.checksum.algo) {
+      out.push({
+        rule: {
+          name: `${f.name}_CHECKSUM`,
+          field: f.name,
+          _checksum: f.checksum,
+          severity: f.checksum.severity || 'error',
+          message: f.checksum.message || null,
           highlightFields: [f.name]
         },
         scope
@@ -466,7 +480,29 @@ function runRulesOnSpecs(ruleEntries, specs, primaryBytes, payloadBytes, default
     let defaultMsg = '';
     let fallbackTarget = rule.field || rule._implicitField || rule.name || 'RULE';
 
-    if (rule._expect) {
+    if (rule._checksum) {
+      const spec = specs.get(rule.field);
+      if (!spec || typeof computeChecksum !== 'function') continue;
+      const targetBuf = (spec.source === 'payload' || scope === 'payload') ? payloadBytes : primaryBytes;
+      const actualBig = readSpecValueBig(spec, primaryBytes, payloadBytes, defaultEndian);
+      if (!Array.isArray(targetBuf) || actualBig === null) continue;
+      const start = Number(rule._checksum.start) || 0;
+      const end = rule._checksum.end !== undefined && rule._checksum.end !== null ?
+          Number(rule._checksum.end) :
+          (rule._checksum.length !== undefined ? start + Number(rule._checksum.length) : spec.offset);
+      if (start < 0 || end <= start || end > targetBuf.length) continue;
+      const computed = computeChecksum(targetBuf, rule._checksum.algo, start, end);
+      if (computed === null) continue;
+      const computedBig = BigInt(computed >>> 0);
+      if (actualBig !== computedBig) {
+        triggered = true;
+        const padHex = Math.max(2, (spec.size || 2) * 2);
+        const actHex = '0x' + actualBig.toString(16).toUpperCase().padStart(padHex, '0');
+        const cmpHex = '0x' + computedBig.toString(16).toUpperCase().padStart(padHex, '0');
+        defaultMsg = `${rule.field} ${rule._checksum.algo} mismatch: stored ${actHex}, computed ${cmpHex} (0x${
+            start.toString(16).toUpperCase()}..0x${(end - 1).toString(16).toUpperCase()})`;
+      }
+    } else if (rule._expect) {
       const spec = specs.get(rule.field);
       if (!spec) continue;
       const actualBig = readSpecValueBig(spec, primaryBytes, payloadBytes, defaultEndian);

@@ -15,6 +15,8 @@ const {
 } = require('./binaryAnalysis');
 const {queryRepeatEntries} = require('./recordTraceScanner');
 const {scanProtocolPackets} = require('./protocolScanner');
+const {analyzeRecordTrace} = require('./traceAnalytics');
+const {correlateProtocolPackets} = require('./protocolAnalytics');
 const {
   walkWorkspaceFiles,
   loadSchemaFromFile,
@@ -47,8 +49,14 @@ async function analyzeFile(filePath, extraSearchDirs = []) {
   const chosenSchema = matchedSchema || allSchemas[0];
   if (matchedSchema && activeMode === 'record-trace') {
     initialRepeatResult = queryRepeatEntries(filePath, matchedSchema, {page: 0, pageSize: 100});
+    if (stats.size <= 16 * 1024 * 1024) {
+      initialRepeatResult.analytics = analyzeRecordTrace(filePath, matchedSchema, {});
+    }
   } else if (matchedSchema && activeMode === 'protocol-analyze') {
     initialProtocolResult = scanProtocolPackets(filePath, matchedSchema, {});
+    if (stats.size <= 16 * 1024 * 1024) {
+      initialProtocolResult.correlation = correlateProtocolPackets(filePath, matchedSchema, {includePairMap: true});
+    }
   }
 
   const slice = readFileChunk(filePath, 0, chosenSchema ? chosenSchema.byteSpan : 64);

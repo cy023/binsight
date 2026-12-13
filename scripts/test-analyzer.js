@@ -689,7 +689,7 @@ async function runTests() {
       // 23g. MCP binsight_validate_schema (inline object & disk paths) + validate all 4 doc templates in AI_SCHEMA_AUTHORING.md
       const {processRpcMessage} = require('../src/cli/mcpServer');
       const mcpList = await processRpcMessage({jsonrpc: '2.0', id: 100, method: 'tools/list'});
-      assert.strictEqual(mcpList.result.tools.length, 8, 'MCP must expose 8 tools including binsight_validate_schema');
+      assert.strictEqual(mcpList.result.tools.length, 9, 'MCP must expose 9 tools including validate_schema & context_window');
       const mcpBad = await processRpcMessage({
         jsonrpc: '2.0', id: 101, method: 'tools/call',
         params: {name: 'binsight_validate_schema', arguments: {schema: {mode: 'struct-view', name: 'X', bogus: 1, fields: []}, strict: true}}
@@ -713,7 +713,155 @@ async function runTests() {
       console.log('   ✔ Verified expect, inline rules, register.rules, REG.FIELD, float/int/engineered, hex enums, MCP validate & doc templates');
     }
 
-    console.log('\n✅ All 23 Binsight automated test suites passed!');
+    console.log('\n24. Testing P0+P1 Deep Debugging (Checksum, Slim MCP, Context Window, Trace Analytics & Protocol Correlation)...');
+    {
+      const {computeChecksum} = require('../src/core/codec');
+      const {evaluateStructRules} = require('../src/core/rules');
+      const {parseBinsightSchema} = require('../src/core/registerParser');
+      const {validateBinsightSchema} = require('../src/core/schemaValidator');
+      const {analyzeRecordTrace} = require('../src/core/traceAnalytics');
+      const {correlateProtocolPackets} = require('../src/core/protocolAnalytics');
+      const {processRpcMessage} = require('../src/cli/mcpServer');
+
+      // 24a. Declarative Checksum (CRC32, CRC16-CCITT, SUM8, XOR8) + validator checks
+      const badCs = validateBinsightSchema({
+        schemaVersion: '1.0', mode: 'struct-view', name: 'BAD_CS', structSize: 8,
+        fields: [{name: 'CRC', offset: 4, size: 4, checksum: {algo: 'md5_nope'}}]
+      });
+      assert.strictEqual(badCs.valid, false);
+      assert(badCs.errors.some((e) => e.code === 'CHECKSUM_ALGO_INVALID'));
+
+      const csSchema = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'struct-view', name: 'CS_HDR', endianness: 'little', structSize: 12,
+        fields: [
+          {name: 'MAGIC', offset: 0, size: 4, type: 'ascii'},
+          {name: 'VAL', offset: 4, size: 4, type: 'uint'},
+          {name: 'CRC32', offset: 8, size: 4, type: 'hex', checksum: {algo: 'crc32'}}
+        ]
+      });
+      const csBuf = Buffer.alloc(12);
+      csBuf.write('HDR1', 0, 'ascii');
+      csBuf.writeUInt32LE(0x12345678, 4);
+      const validCrc = computeChecksum(Array.from(csBuf), 'crc32', 0, 8);
+      csBuf.writeUInt32LE(validCrc, 8);
+      assert.strictEqual(evaluateStructRules(Array.from(csBuf), csSchema).ruleHits.length, 0, 'Matching CRC32 must pass');
+      csBuf[4] ^= 0x01; // inject 1-bit flip
+      const csFail = evaluateStructRules(Array.from(csBuf), csSchema);
+      assert.strictEqual(csFail.severity, 'error');
+      assert.deepStrictEqual(csFail.ruleHits[0].fields, ['CRC32']);
+      assert(csFail.ruleHits[0].message.includes('crc32 mismatch'));
+      assert.strictEqual(computeChecksum([0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39], 'crc16_ccitt'), 0x29b1);
+      assert.strictEqual(computeChecksum([0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39], 'crc16_modbus'), 0x4b37);
+
+      // 24b. Slim MCP output (no raw bytes by default) + fixed scanProtocol limit + context_window
+      const slimProto = await processRpcMessage({
+        jsonrpc: '2.0', id: 201, method: 'tools/call',
+        params: {name: 'binsight_scan_protocol', arguments: {filePath: fullTracePath, schemaId: 'builtin-protocol-ufs-upiu', limit: 3, includeCorrelation: true}}
+      });
+      const slimProtoData = JSON.parse(slimProto.result.content[0].text);
+      assert.strictEqual(slimProtoData.packets.length, 3, 'scanProtocol limit must cap returned packets');
+      assert.strictEqual(slimProtoData.packets[0].headerBytes, undefined, 'Raw headerBytes must be omitted by default');
+      assert(slimProtoData.packets[0].fields && slimProtoData.packets[0].fields.header, 'Decoded fields must be included');
+      assert(slimProtoData.correlation && slimProtoData.correlation.totalTransactions >= 1);
+
+      const ctxWinRes = await processRpcMessage({
+        jsonrpc: '2.0', id: 202, method: 'tools/call',
+        params: {name: 'binsight_context_window', arguments: {filePath: fullTracePath, index: 5, before: 2, after: 1}}
+      });
+      const ctxWin = JSON.parse(ctxWinRes.result.content[0].text);
+      assert.strictEqual(ctxWin.mode, 'protocol-analyze');
+      assert.strictEqual(ctxWin.items.length, 4, 'Window [3..6] must have 4 packets');
+      assert.strictEqual(ctxWin.items.find((x) => x.isTarget)?.index, 5);
+
+      const cliCtx = await executeCliCommand(['context', fullTracePath, '--index', '5', '--before', '1', '--after', '1']);
+      assert.strictEqual(cliCtx.data.items.length, 3);
+
+      // 24c. Record Trace Analytics: Ring Buffer Wrap-Around, Seq Gap, TS Regression & Latency Percentiles
+      const ringSch = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'record-trace', name: 'RING_TEST', entrySize: 16, blockSize: 0,
+        discriminator: {offset: 0, size: 1, mask: '0xFF'},
+        variants: {
+          '0x01': {
+            name: 'IO',
+            fields: [
+              {name: 'TYPE', offset: 0, size: 1, type: 'hex'},
+              {name: 'SEQ_ID', offset: 4, size: 4, type: 'uint'},
+              {name: 'TIMESTAMP_US', offset: 8, size: 4, type: 'uint'},
+              {name: 'LATENCY_US', offset: 12, size: 4, type: 'uint', unit: 'us'}
+            ]
+          }
+        }
+      });
+      const ringPath = path.join(FIXTURE_DIR, 'ring-wrap.bin');
+      // 6 entries: newest half [seq 100, 101, 102] then wrap to oldest half [seq 96, 97, 99 (gap!)]
+      const rows = [
+        [100, 10000, 20],
+        [101, 10100, 50],
+        [102, 10200, 900], // newest before wrap
+        [96, 9600, 30],    // wrap point (oldest)
+        [97, 9700, 40],
+        [99, 9650, 60]     // seq gap (missing 98) + ts regression (9650 < 9700)
+      ];
+      const ringBuf = Buffer.alloc(rows.length * 16);
+      rows.forEach(([seq, ts, lat], i) => {
+        ringBuf[i * 16] = 0x01;
+        ringBuf.writeUInt32LE(seq, i * 16 + 4);
+        ringBuf.writeUInt32LE(ts, i * 16 + 8);
+        ringBuf.writeUInt32LE(lat, i * 16 + 12);
+      });
+      fs.writeFileSync(ringPath, ringBuf);
+      const tAn = analyzeRecordTrace(ringPath, ringSch);
+      assert.strictEqual(tAn.wrapAround.detected, true, 'Must detect ring buffer wrap-around');
+      assert.strictEqual(tAn.wrapAround.newestIndex, 2);
+      assert.strictEqual(tAn.wrapAround.oldestIndex, 3);
+      assert.strictEqual(tAn.sequenceGapCount, 1, 'Must detect 1 sequence gap (98 -> 100)');
+      assert.strictEqual(tAn.timestampRegressionCount, 1, 'Must detect 1 true TS regression (excluding wrap boundary)');
+      assert.strictEqual(tAn.latency.max, 900);
+      assert.strictEqual(tAn.latency.topSlowest[0].index, 2);
+
+      // 24d. Protocol Transaction Correlation: Completed, Orphan Request, Duplicate Tag & Unmatched Response
+      const corrSch = parseBinsightSchema({
+        schemaVersion: '1.0', mode: 'protocol-analyze', name: 'CORR_TEST', endianness: 'big', wordWidth: 4,
+        packetFraming: {headerSize: 8, dataSegLenOffset: -1},
+        discriminator: {offset: 0, size: 1, mask: '0xFF'},
+        correlation: {tagOffset: 3, tagSize: 1, requestTypes: ['0x01'], responseTypes: ['0x21'], dataTypes: ['0x22']},
+        variants: {
+          '0x01': {name: 'REQ', rows: [{row: 0, fields: [{name: 'TYPE', bits: '31:24', type: 'hex'}, {name: 'TAG', bits: '7:0', type: 'hex'}]}]},
+          '0x22': {name: 'DATA', rows: [{row: 0, fields: [{name: 'TYPE', bits: '31:24', type: 'hex'}, {name: 'TAG', bits: '7:0', type: 'hex'}]}]},
+          '0x21': {
+            name: 'RESP',
+            rows: [{row: 0, fields: [{name: 'TYPE', bits: '31:24', type: 'hex'}, {name: 'STATUS', bits: '23:16', type: 'hex', expect: {eq: 0, severity: 'error'}}, {name: 'TAG', bits: '7:0', type: 'hex'}]}]
+          }
+        }
+      });
+      const corrPath = path.join(FIXTURE_DIR, 'corr-proto.bin');
+      const pkts = [
+        [0x01, 0, 0, 0x0a, 0, 0, 0, 0], // #0 REQ tag 0x0A
+        [0x22, 0, 0, 0x0a, 0, 0, 0, 0], // #1 DATA tag 0x0A
+        [0x21, 0x02, 0, 0x0a, 0, 0, 0, 0], // #2 RESP tag 0x0A (STATUS=2 error!)
+        [0x01, 0, 0, 0x0b, 0, 0, 0, 0], // #3 REQ tag 0x0B
+        [0x01, 0, 0, 0x0b, 0, 0, 0, 0], // #4 DUP REQ tag 0x0B (left orphan at EOF!)
+        [0x21, 0, 0, 0x0c, 0, 0, 0, 0]  // #5 UNMATCHED RESP tag 0x0C
+      ];
+      fs.writeFileSync(corrPath, Buffer.concat(pkts.map((p) => Buffer.from(p))));
+      const cRes = correlateProtocolPackets(corrPath, corrSch, {includePairMap: true});
+      assert.strictEqual(cRes.completedCount, 1);
+      assert.strictEqual(cRes.orphanCount, 1);
+      assert.strictEqual(cRes.duplicateTagCount, 1);
+      assert.strictEqual(cRes.unmatchedCount, 1);
+      assert.strictEqual(cRes.errorTransactionCount, 1);
+      assert.strictEqual(cRes.pairMap[0].partnerIndex, 2);
+      assert.strictEqual(cRes.pairMap[2].partnerIndex, 0);
+
+      // Verify diagnoseFile includes trace analytics & protocol correlation
+      const traceDiag = await diagnoseFile(path.join(STATIC_SAMPLE_DIR, 'trace-storage-72b-8k.bin'));
+      assert(traceDiag.traceSummary.analytics && traceDiag.traceSummary.analytics.latency.count > 0);
+      const protoDiag = await diagnoseFile(fullTracePath);
+      assert(protoDiag.protocolSummary.correlation && protoDiag.protocolSummary.correlation.totalTransactions >= 1);
+      console.log('   ✔ Verified Checksum (CRC32/CRC16), Slim MCP, Context Window, Trace Analytics & Protocol Correlation');
+    }
+
+    console.log('\n✅ All 24 Binsight automated test suites passed!');
   } finally {
     fs.rmSync(FIXTURE_DIR, {recursive: true, force: true});
   }

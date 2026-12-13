@@ -554,6 +554,61 @@ function evalRuleExpr(exprStr, vars) {
   return res.ok ? {ok: true, value: res.value} : {ok: false, error: res.error};
 }
 
+let crc32TableCache = null;
+function computeChecksum(byteArray, algo, start = 0, end = null) {
+  if (!byteArray || byteArray.length === 0) return null;
+  const s = Math.max(0, Number(start) || 0);
+  const e = end !== null && end !== undefined ? Math.min(byteArray.length, Number(end)) : byteArray.length;
+  if (e <= s) return null;
+  const norm = String(algo || '').toLowerCase();
+
+  if (norm === 'crc32') {
+    if (!crc32TableCache) {
+      crc32TableCache = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        crc32TableCache[i] = c >>> 0;
+      }
+    }
+    let crc = 0xffffffff;
+    for (let i = s; i < e; i++) crc = crc32TableCache[(crc ^ (byteArray[i] & 0xff)) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  if (norm === 'crc16_ccitt') {
+    let crc = 0xffff;
+    for (let i = s; i < e; i++) {
+      crc ^= (byteArray[i] & 0xff) << 8;
+      for (let k = 0; k < 8; k++) crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xffff) : ((crc << 1) & 0xffff);
+    }
+    return crc & 0xffff;
+  }
+  if (norm === 'crc16_modbus') {
+    let crc = 0xffff;
+    for (let i = s; i < e; i++) {
+      crc ^= byteArray[i] & 0xff;
+      for (let k = 0; k < 8; k++) crc = (crc & 1) ? ((crc >>> 1) ^ 0xa001) : (crc >>> 1);
+    }
+    return crc & 0xffff;
+  }
+  if (norm === 'sum8') {
+    let sum = 0;
+    for (let i = s; i < e; i++) sum = (sum + (byteArray[i] & 0xff)) & 0xff;
+    return sum;
+  }
+  if (norm === 'sum16') {
+    let sum = 0;
+    for (let i = s; i < e; i++) sum = (sum + (byteArray[i] & 0xff)) & 0xffff;
+    return sum;
+  }
+  if (norm === 'xor8') {
+    let x = 0;
+    for (let i = s; i < e; i++) x ^= byteArray[i] & 0xff;
+    return x & 0xff;
+  }
+  return null;
+}
+
 const api = {
   readWordBigInt,
   extractBitfield,
@@ -562,6 +617,7 @@ const api = {
   decodeFloatFromBits,
   decodeAsciiFromBits,
   decodeTypedFieldNumber,
+  computeChecksum,
   evalFieldExpr,
   parseRuleExprIdentifiers,
   evalRuleExpr,

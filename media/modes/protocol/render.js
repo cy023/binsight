@@ -92,12 +92,20 @@ function renderProtocolDiagram(pkt, sch) {
   const activeRows = spec?.activeRows || variant.rows || [];
   const titleText = spec?.title || variant.name;
 
+  const corr = state.protoResult?.correlation || state.lastCorrelation || null;
+  const pairInfo = corr?.pairMap ? corr.pairMap[pkt.index] : null;
+  const pairBtnHtml = pairInfo ?
+      ` <button class="btn analytics-chip sev-info" data-proto-jump-pkt="${pairInfo.partnerIndex}" title="Jump to paired ${
+          escapeHtml(pairInfo.partnerType)} (@${toHex(pairInfo.partnerOffset, 4)})">↔ ${
+          pairInfo.role === 'request' ? 'Resp' : 'Req'} #${pairInfo.partnerIndex}</button>` :
+      '';
+
   const headerHtml = `
       <div class="term-box-hdr" style="display:flex;justify-content:space-between;align-items:center;">
         <span>Packet #${pkt.index}: ${
       escapeHtml(titleText)} (<span class="jump-offset-link" data-jump-file-offset="${
       pkt.fileOffset}" data-jump-length="${pkt.totalLength || 1}" title="Jump to Hex Editor (@${offHex})">@${offHex}</span>, ${
-      pkt.totalLength} B)</span>
+      pkt.totalLength} B)${pairBtnHtml}</span>
         <span class="hint">${escapeHtml(variant.description || '')}</span>
       </div>`;
 
@@ -166,6 +174,40 @@ function renderProtocolView() {
   if (countBadge) countBadge.textContent = `${totalMatched.toLocaleString()}`;
   updateAnomalyBar('proto-anomaly-bar', 'proto-anomaly-badge', state.protoResult.anomalyCounts);
   updatePagination('proto', curPage, totalPages, `${curPage + 1} / ${totalPages}`);
+
+  const corrBar = document.getElementById('proto-corr-bar');
+  if (corrBar) {
+    const corr = state.protoResult.correlation || state.lastCorrelation || null;
+    if (corr && corr.totalTransactions > 0) {
+      const chips = [
+        `<span class="analytics-chip" title="Completed / Total Request Transactions">Tx ${corr.completedCount}/${
+            corr.totalTransactions}</span>`
+      ];
+      if (corr.orphanCount > 0) {
+        const firstOrphan = corr.orphanRequests?.[0];
+        chips.push(`<button class="analytics-chip sev-error" data-proto-jump-pkt="${
+            firstOrphan ? firstOrphan.reqIndex : 0}" title="Jump to first orphan request (Tag ${
+            escapeHtml(firstOrphan?.tag || '')})">⚠ ${corr.orphanCount} Orphan Req</button>`);
+      }
+      if (corr.duplicateTagCount > 0) {
+        const firstDup = corr.duplicateTags?.[0];
+        chips.push(`<button class="analytics-chip sev-error" data-proto-jump-pkt="${
+            firstDup ? firstDup.newReqIndex : 0}" title="Jump to first duplicate in-flight tag (${
+            escapeHtml(firstDup?.tag || '')})">⚠ ${corr.duplicateTagCount} Dup Tag</button>`);
+      }
+      if (corr.unmatchedCount > 0) {
+        const firstUn = corr.unmatchedResponses?.[0];
+        chips.push(`<button class="analytics-chip sev-warn" data-proto-jump-pkt="${
+            firstUn ? firstUn.index : 0}" title="Jump to first unmatched response/data packet">⚠ ${
+            corr.unmatchedCount} Unmatched</button>`);
+      }
+      corrBar.innerHTML = chips.join('');
+      corrBar.classList.remove('hidden');
+    } else {
+      corrBar.innerHTML = '';
+      corrBar.classList.add('hidden');
+    }
+  }
 
   const packets = state.protoResult.packets || [];
   if (packets.length === 0) {

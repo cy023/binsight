@@ -52,26 +52,27 @@ schemas/       1 份離線 JSON Schema 1.0 驗證檔 + 4 份內建模式範本�
 
 ## 4. 獨立 CLI 與 MCP 介面（不依賴 VS Code）
 
-單一指令 `binsight` 涵蓋全部 8 項操作與 stdio JSON-RPC MCP 模式（CLI 與 MCP 共用 `src/cli/actions.js`）：
+單一指令 `binsight` 涵蓋全部 9 項操作與 stdio JSON-RPC MCP 模式（CLI 與 MCP 共用 `src/cli/actions.js`）：
 
 | 子命令 | MCP 工具名稱 | 功能 |
 | :--- | :--- | :--- |
-| `binsight diagnose <file>` | `binsight_diagnose` | 自動匹配 Schema、以共用 Codec 解碼、異常摘要、位元組統計與可選 `--flow` 時間軸 |
+| `binsight diagnose <file>` | `binsight_diagnose` | 自動匹配 Schema、以共用 Codec 解碼、異常摘要、Trace Wrap-around/延遲統計、Protocol 交易配對與可選 `--flow` |
 | `binsight read <file>` | `binsight_read_hex` | 讀取指定 Offset 與長度的 Hex + ASCII 切片 |
 | `binsight search <file> <query>` | `binsight_search` | 搜尋 Hex（支援 `??` 萬用字元）、文字或數值型別 |
-| `binsight trace <file> --schema <id>` | `binsight_query_trace` | 分頁查詢 Record Trace 或篩選異常／區塊 |
-| `binsight protocol <file> --schema <id>` | `binsight_scan_protocol` | 掃描協定封包流與異常封包 |
+| `binsight trace <file> --schema <id> [--analyze]` | `binsight_query_trace` | 分頁查詢解碼後的 Record Trace（預設省略 raw bytes 省 token，可選 Wrap-around／延遲分析） |
+| `binsight protocol <file> --schema <id> [--correlate]` | `binsight_scan_protocol` | 掃描解碼後的協定封包流（預設省略 raw bytes，可選 `CMD↔DATA↔RESP` 交易配對） |
+| `binsight context <file> [--index N \| --offset X]` | `binsight_context_window` | 取出異常封包／紀錄前後 `[before..target..after]` 的精簡解碼因果視窗 |
 | `binsight diff <target> <baseline>` | `binsight_diff_baseline` | 雙檔差異位元組數與連續差異區間 |
 | `binsight schemas [--show-dirs] [--verbose]` | `binsight_list_schemas` | 列出可用 Schema／載入錯誤 |
 | `binsight schemas validate [path...] [--strict]` | `binsight_validate_schema` | 嚴格驗證磁碟 `*.binsight.json` 檔案／目錄或記憶體內 JSON 物件 |
-| `binsight mcp` | — | 啟動 stdio JSON-RPC MCP Server（8 工具） |
+| `binsight mcp` | — | 啟動 stdio JSON-RPC MCP Server（9 工具） |
 
 ---
 
 ## 5. 打包、安裝與驗證指令
 
 ```bash
-python3 scripts/verify-all.py      # 完整驗證：23 項後端/CLI/MCP/驗證器/Worker 測試 + Webview 測試 + 雙打包邊界 + E2E 實測
+python3 scripts/verify-all.py      # 完整驗證：24 項後端/CLI/MCP/驗證器/Worker 測試 + Webview 測試 + 雙打包邊界 + E2E 實測
 python3 scripts/vsix.py package    # 打包 binsight-<ver>.vsix（僅含 src/core, src/vscode, media, schemas, resources）
 python3 scripts/vsix.py install    # 打包並安裝至 VS Code
 python3 scripts/cli-pkg.py package # 打包 binsight-cli-<ver>.tgz（僅含 src/core, src/cli, schemas，零 vscode 相依）

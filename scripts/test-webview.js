@@ -221,10 +221,12 @@ function run() {
   assert(regHtml.includes('bit-anom-warn'), 'Registers must highlight XFER_BYTES bit-grid cells with bit-anom-warn');
   assert(regHtml.includes('field-anom-warn'), 'Registers must highlight XFER_BYTES bitfield row with field-anom-warn');
 
-  // 4) Protocol Analyze: real protocol-ufs-upiu.bin -> 32-bit field box + table row anomaly highlights
+  // 4) Protocol Analyze: real protocol-ufs-upiu.bin -> 32-bit field box + table row anomaly highlights + correlation bar
   const {scanProtocolPackets} = require(path.join(ROOT, 'src/core/protocolScanner'));
+  const {correlateProtocolPackets} = require(path.join(ROOT, 'src/core/protocolAnalytics'));
   const ufsSch = Binsight.schemas.find((s) => s.id === 'builtin-protocol-ufs-upiu');
   const ufsScan = scanProtocolPackets(path.join(ROOT, 'samples/protocol-ufs-upiu.bin'), ufsSch, {anomaliesOnly: true});
+  ufsScan.correlation = correlateProtocolPackets(path.join(ROOT, 'samples/protocol-ufs-upiu.bin'), ufsSch, {includePairMap: true});
   assert(ufsScan.packets.length > 0, 'Sample UFS capture must have anomalous packets');
   Binsight.switchTab('tab-protocol-analyze');
   dispatchWindowMessage({type: 'protocolPacketsResult', result: ufsScan});
@@ -232,17 +234,21 @@ function run() {
   assert(
       protoDiagHtml.includes('proto-field-box') && /field-anom-(error|warn)/.test(protoDiagHtml),
       'Protocol Analyze must highlight anomalous 32-bit diagram boxes and field rows');
+  assert(!els.get('proto-corr-bar').classList.contains('hidden'), 'Protocol correlation bar must be visible');
 
-  // 5) Record Trace: real trace-storage-72b-8k.bin -> Detail pane anomalous field row highlight
+  // 5) Record Trace: real trace-storage-72b-8k.bin -> Detail pane anomalous field row highlight + analytics bar
   const {queryRepeatEntries} = require(path.join(ROOT, 'src/core/recordTraceScanner'));
+  const {analyzeRecordTrace} = require(path.join(ROOT, 'src/core/traceAnalytics'));
   const traceSch = Binsight.schemas.find((s) => s.id === 'builtin-repeat-72b-8k');
   const traceScan = queryRepeatEntries(path.join(ROOT, 'samples/trace-storage-72b-8k.bin'), traceSch, {anomaliesOnly: true});
+  traceScan.analytics = analyzeRecordTrace(path.join(ROOT, 'samples/trace-storage-72b-8k.bin'), traceSch, {});
   assert(traceScan.entries.length > 0, 'Sample Trace capture must have anomalous entries');
   Binsight.switchTab('tab-record-trace');
   dispatchWindowMessage({type: 'repeatEntriesResult', result: traceScan});
   Binsight.modes.recordTrace.handleKeyDown({key: 'ArrowDown', preventDefault() {}});
   const traceDetailHtml = els.get('rs-detail-wrap').innerHTML;
   assert(/field-anom-(error|warn)/.test(traceDetailHtml), 'Record Trace detail pane must highlight anomalous field row');
+  assert(!els.get('rs-analytics-bar').classList.contains('hidden'), 'Trace analytics bar must show latency stats');
 
   Binsight.switchTab('tab-struct-view');
   postedMessages.length = 0;

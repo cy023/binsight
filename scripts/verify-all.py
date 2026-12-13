@@ -57,6 +57,8 @@ def verify_vsix_archive(vsix_path: Path) -> None:
     assert "extension/src/vscode/schemaDiagnostics.js" in names, "VSIX missing src/vscode/schemaDiagnostics.js"
     assert "extension/src/core/codec.js" in names, "VSIX missing shared src/core/codec.js"
     assert "extension/src/core/rules.js" in names, "VSIX missing shared src/core/rules.js"
+    assert "extension/src/core/traceAnalytics.js" in names, "VSIX missing src/core/traceAnalytics.js"
+    assert "extension/src/core/protocolAnalytics.js" in names, "VSIX missing src/core/protocolAnalytics.js"
     assert "extension/src/core/schemaValidator.js" in names, "VSIX missing shared src/core/schemaValidator.js"
     assert "extension/schemas/binsight.schema.json" in names, "VSIX missing schemas/binsight.schema.json"
     assert "extension/schemas/binsight-regmap.schema.json" not in names, "VSIX must not contain removed binsight-regmap.schema.json"
@@ -74,6 +76,8 @@ def verify_cli_tarball(tgz_path: Path) -> None:
     assert "package/src/cli/cli.js" in names, "CLI tarball missing src/cli/cli.js"
     assert "package/src/core/codec.js" in names, "CLI tarball missing src/core/codec.js"
     assert "package/src/core/rules.js" in names, "CLI tarball missing src/core/rules.js"
+    assert "package/src/core/traceAnalytics.js" in names, "CLI tarball missing src/core/traceAnalytics.js"
+    assert "package/src/core/protocolAnalytics.js" in names, "CLI tarball missing src/core/protocolAnalytics.js"
     assert "package/src/core/schemaValidator.js" in names, "CLI tarball missing src/core/schemaValidator.js"
     assert "package/schemas/binsight.schema.json" in names, "CLI tarball missing schemas/binsight.schema.json"
     forbidden = [n for n in names if n.startswith(("package/src/vscode/", "package/media/", "package/samples/"))]
@@ -144,7 +148,7 @@ def main() -> int:
         )
         lines = [json.loads(line) for line in mcp_proc.stdout.strip().splitlines() if line.strip()]
         assert lines[0]["result"]["serverInfo"]["name"] == "binsight-mcp"
-        assert len(lines[1]["result"]["tools"]) == 8
+        assert len(lines[1]["result"]["tools"]) == 9
         mcp_val = json.loads(lines[2]["result"]["content"][0]["text"])
         assert mcp_val["valid"] is True and mcp_val["totalFiles"] == 4
 
@@ -154,7 +158,7 @@ def main() -> int:
             check=True,
         )
         assert not prefix.exists(), "Uninstall must remove install prefix"
-        print("   ✔ Verified isolated CLI install, live CLI read, live 8-tool stdio MCP JSON-RPC & uninstall")
+        print("   ✔ Verified isolated CLI install, live CLI read, live 9-tool stdio MCP JSON-RPC & uninstall")
 
     print("\n✅ All Binsight verification gates passed!")
     return 0

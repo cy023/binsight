@@ -39,6 +39,8 @@
   - `"expect": { "min": 3.0, "max": 3.6, "severity": "warn" }`（`float` / 有號 `int` 會自動依型別還原）
   - `"expect": { "min": -10, "max": 85, "useEngineered": true, "severity": "error" }`（`useEngineered: true` 比對 `formula`/`scale`/`qFormat` 換算後數值）
   - `"expect": { "in": [0, 1, 2], "severity": "warn" }`
+- **單欄位校驗和檢查（`checksum`）**：在 `entryField` 加上 `"checksum": { "algo": "crc32", "start": 0, "end": "0x20" }`（省略 `end`/`length` 時預設驗算 `[0 .. field.offset)`），支援 `crc32`、`crc16_ccitt`、`crc16_modbus`、`sum8`、`sum16`、`xor8`；不符時自動標亮該欄位。
+- **協定交易配對（`correlation`）**：在 `protocol-analyze` 根層級可選填 `"correlation": { "tagOffset": 3, "tagSize": 1, "requestTypes": ["0x01"], "responseTypes": ["0x21"], "dataTypes": ["0x22"] }` 啟用自訂協定的 `CMD↔DATA↔RESP` 關聯（省略時預設套用 UFS UPIU 規則）。
 - **單欄位異常觸發**：直接在欄位上寫 `"rules": [{ "name": "...", "op": "bitmask_any", "value": "0x80", "severity": "error" }]`（可省略 `field`）。
   - 合法 `op`：`eq`、`ne`、`gt`、`gte`、`lt`、`lte`、`bitmask_any`、`bitmask_all`。
 - **多欄位／跨暫存器條件**：寫在外層 `rules[]`（`schema`、`register`、`variant`、`subVariant`、`payloadSchemas.*`）：

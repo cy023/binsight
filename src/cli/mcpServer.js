@@ -51,7 +51,8 @@ const TOOLS = [
   },
   {
     name: 'binsight_query_trace',
-    description: 'Query paged or anomalous entries from a Record Trace binary using a matching schema.',
+    description:
+        'Query paged or anomalous decoded entries from a Record Trace binary (optionally including wrap-around/latency analytics).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -60,14 +61,20 @@ const TOOLS = [
         page: {type: 'number'},
         pageSize: {type: 'number'},
         anomaliesOnly: {type: 'boolean'},
-        typeFilter: {type: 'string'}
+        typeFilter: {type: 'string'},
+        includeAnalytics: {
+          type: 'boolean',
+          description: 'Include ring-buffer wrap-around, sequence gaps, timestamp regressions & latency percentiles'
+        },
+        includeRawBytes: {type: 'boolean', description: 'Include raw entry byte arrays (default false to save tokens)'}
       },
       required: ['filePath', 'schemaId']
     }
   },
   {
     name: 'binsight_scan_protocol',
-    description: 'Scan protocol packets (e.g. UFS UPIU) from a binary trace with anomaly filtering.',
+    description:
+        'Scan decoded protocol packets (e.g. UFS UPIU) with anomaly filtering and optional Request<->Response transaction correlation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -75,9 +82,32 @@ const TOOLS = [
         schemaId: {type: 'string'},
         anomaliesOnly: {type: 'boolean'},
         typeFilter: {type: 'string'},
-        limit: {type: 'number'}
+        limit: {type: 'number', description: 'Max packets per page (default 50, max 200)'},
+        includeCorrelation: {
+          type: 'boolean',
+          description: 'Include CMD<->DATA<->RESP tag pairing (orphan requests, duplicate tags, error transactions)'
+        },
+        includeRawBytes: {type: 'boolean', description: 'Include raw headerBytes/payloadBytes arrays (default false)'}
       },
       required: ['filePath', 'schemaId']
+    }
+  },
+  {
+    name: 'binsight_context_window',
+    description:
+        'Return a compact decoded causal window [before..target..after] around a specific entry/packet index or file offset (token-efficient root-cause inspection).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: {type: 'string'},
+        schemaId: {type: 'string', description: 'Optional schema ID or path (auto-detected if omitted)'},
+        index: {type: 'number', description: 'Target entry or packet index'},
+        offset: {type: 'number', description: 'Alternative target file offset in bytes'},
+        before: {type: 'number', description: 'Entries/packets (or 16B rows in hex) before target (default 5, max 50)'},
+        after: {type: 'number', description: 'Entries/packets (or 16B rows in hex) after target (default 2, max 50)'},
+        includeRawBytes: {type: 'boolean', description: 'Include raw byte arrays (default false)'}
+      },
+      required: ['filePath']
     }
   },
   {
@@ -129,6 +159,8 @@ async function handleToolCall(name, args = {}) {
       return actions.queryTrace(args);
     case 'binsight_scan_protocol':
       return actions.scanProtocol(args);
+    case 'binsight_context_window':
+      return actions.contextWindow(args);
     case 'binsight_diff_baseline':
       return actions.diffBaseline(args);
     case 'binsight_list_schemas':

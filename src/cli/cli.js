@@ -3,7 +3,7 @@ const actions = require('./actions');
 const {startStdioServer} = require('./mcpServer');
 const pkg = require('../../package.json');
 
-const KNOWN_SUBCOMMANDS = new Set(['diagnose', 'read', 'search', 'trace', 'protocol', 'diff', 'schemas', 'mcp']);
+const KNOWN_SUBCOMMANDS = new Set(['diagnose', 'read', 'search', 'trace', 'protocol', 'context', 'diff', 'schemas', 'mcp']);
 
 const USAGE = `Binsight CLI & MCP Server v${pkg.version || '0.1.0'}
 
@@ -11,8 +11,9 @@ Usage:
   binsight diagnose <file> [--baseline <file>] [--max-anomalies <N>] [--flow] [--pretty]
   binsight read <file> [--offset <N|0x...>] [--length <N>] [--pretty]
   binsight search <file> <query> [--mode <hex|text|text-nocase|uint32le|uint32be|float32le>] [--offset <N|0x...>] [--all] [--prev] [--pretty]
-  binsight trace <file> --schema <id|path> [--page <N>] [--page-size <N>] [--anomalies] [--type <val>] [--block <N>] [--hide-empty] [--pretty]
-  binsight protocol <file> --schema <id|path> [--anomalies] [--type <val>] [--limit <N>] [--pretty]
+  binsight trace <file> --schema <id|path> [--page <N>] [--page-size <N>] [--anomalies] [--analyze] [--type <val>] [--block <N>] [--hide-empty] [--include-raw] [--pretty]
+  binsight protocol <file> --schema <id|path> [--anomalies] [--correlate] [--type <val>] [--limit <N>] [--include-raw] [--pretty]
+  binsight context <file> [--schema <id|path>] [--index <N> | --offset <N|0x...>] [--before <N>] [--after <N>] [--include-raw] [--pretty]
   binsight diff <target> <baseline> [--max-regions <N>] [--pretty]
   binsight schemas [--workspace <dir>] [--show-dirs] [--verbose] [--pretty]
   binsight schemas validate [path...] [--strict] [--workspace <dir>] [--pretty]
@@ -132,6 +133,8 @@ async function executeCliCommand(argv) {
       page: flags.page,
       pageSize: flags['page-size'],
       anomaliesOnly: Boolean(flags.anomalies),
+      includeAnalytics: Boolean(flags.analyze),
+      includeRawBytes: Boolean(flags['include-raw']),
       typeFilter: typeof flags.type === 'string' ? flags.type : 'all',
       blockIndex: flags.block,
       hideSkipped: Boolean(flags['hide-empty'])
@@ -143,8 +146,22 @@ async function executeCliCommand(argv) {
       filePath,
       schemaId: typeof flags.schema === 'string' ? flags.schema : null,
       anomaliesOnly: Boolean(flags.anomalies),
+      includeCorrelation: Boolean(flags.correlate),
+      includeRawBytes: Boolean(flags['include-raw']),
       typeFilter: typeof flags.type === 'string' ? flags.type : 'all',
       limit: flags.limit
+    });
+  } else if (cmd === 'context') {
+    const filePath = positionals[0];
+    if (!filePath) throw new Error('context requires <file>');
+    data = actions.contextWindow({
+      filePath,
+      schemaId: typeof flags.schema === 'string' ? flags.schema : null,
+      index: flags.index,
+      offset: flags.offset,
+      before: flags.before,
+      after: flags.after,
+      includeRawBytes: Boolean(flags['include-raw'])
     });
   } else if (cmd === 'diff') {
     const [targetPath, baselinePath] = positionals;

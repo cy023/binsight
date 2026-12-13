@@ -5,12 +5,17 @@ const {readFileChunk} = require('../core/binaryIo');
 const {searchFilePattern, scanBaselineDiffs} = require('../core/binaryAnalysis');
 const {queryRepeatEntries} = require('../core/recordTraceScanner');
 const {scanProtocolPackets} = require('../core/protocolScanner');
+const {analyzeRecordTrace} = require('../core/traceAnalytics');
+const {correlateProtocolPackets} = require('../core/protocolAnalytics');
+const {readWordBigInt, extractBitfield, computeFieldRepresentations, decodeEntryFieldValue} = require('../core/codec');
+const {resolveProtocolPacketSpec, resolveProtocolPayloadSchema} = require('../core/rules');
 const {getBuiltinSchemas} = require('../core/registerParser');
 const {
   discoverWorkspaceConfigs,
   getUserSchemaDirs,
   loadSchemaFromFile,
   mergeSchemasByPrecedence,
+  matchBestConfigForFile,
   walkWorkspaceFiles
 } = require('../core/configDiscovery');
 const {validateBinsightSchema} = require('../core/schemaValidator');
@@ -96,9 +101,72 @@ function search(args = {}) {
   return searchFilePattern(args.filePath, String(args.query), args.mode || 'hex', startOffset, null, options);
 }
 
+function decodeTraceEntryFields(entry, schema) {
+  const variant = (schema.variants && schema.variants[entry.typeHex]) || schema.defaultVariant;
+  if (!variant || !Array.isArray(variant.fields) || !Array.isArray(entry.bytes)) return {};
+  const endian = schema.endianness || 'little';
+  const out = {};
+  for (const f of variant.fields) {
+    if (!f?.name) continue;
+    const res = decodeEntryFieldValue(entry.bytes, f, endian);
+    out[f.name] = res.decoded;
+  }
+  return out;
+}
+
+function decodeProtocolPacketFields(pkt, schema) {
+  if (!Array.isArray(pkt.headerBytes)) return {header: {}};
+  const endian = schema.endianness || 'big';
+  const spec = resolveProtocolPacketSpec(pkt.headerBytes, schema);
+  const header = {};
+  for (const r of spec?.activeRows || []) {
+    const rowOff = (r.row || 0) * (schema.wordWidth || 4);
+    if (rowOff + 4 > pkt.headerBytes.length) continue;
+    const wordVal = readWordBigInt(pkt.headerBytes, rowOff, 4, endian);
+    for (const f of r.fields || []) {
+      if (!f?.name || f.reserved) continue;
+      const fVal = extractBitfield(wordVal, f.msb, f.lsb);
+      const rep = computeFieldRepresentations(fVal, f, endian);
+      header[f.name] = rep.enumName || rep.engineeredStr || rep.hexStr;
+    }
+  }
+  let payload = null;
+  if (spec?.variant && Array.isArray(pkt.payloadBytes) && pkt.payloadBytes.length > 0) {
+    const ps = resolveProtocolPayloadSchema(pkt.headerBytes, spec.variant, schema);
+    if (ps && Array.isArray(ps.fields)) {
+      const pEndian = ps.endianness || endian;
+      payload = {};
+      for (const f of ps.fields) {
+        if (!f?.name || f.offset >= pkt.payloadBytes.length) continue;
+        payload[f.name] = decodeEntryFieldValue(pkt.payloadBytes, f, pEndian).decoded;
+      }
+    }
+  }
+  return payload ? {header, payload} : {header};
+}
+
+function slimTraceEntry(entry, schema, includeRawBytes) {
+  const {bytes, ...rest} = entry;
+  return {
+    ...rest,
+    fields: decodeTraceEntryFields(entry, schema),
+    ...(includeRawBytes ? {bytes} : {})
+  };
+}
+
+function slimProtocolPacket(pkt, schema, includeRawBytes) {
+  const {headerBytes, payloadBytes, ...rest} = pkt;
+  return {
+    ...rest,
+    fields: decodeProtocolPacketFields(pkt, schema),
+    ...(includeRawBytes ? {headerBytes, payloadBytes} : {})
+  };
+}
+
 function queryTrace(args = {}) {
   if (!args.filePath) throw new Error('filePath is required');
   const schema = resolveSchema(args.schemaId, args.filePath, args.workspaceDir || null);
+  const includeRawBytes = Boolean(args.includeRawBytes);
   const opts = {
     page: Math.max(0, parseIntArg(args.page, 0)),
     pageSize: Math.max(1, Math.min(parseIntArg(args.pageSize, 50), 200)),
@@ -109,17 +177,145 @@ function queryTrace(args = {}) {
   if (args.blockIndex !== undefined && args.blockIndex !== null && args.blockIndex !== '') {
     opts.blockIndex = parseIntArg(args.blockIndex, 0);
   }
-  return queryRepeatEntries(args.filePath, schema, opts);
+  const res = queryRepeatEntries(args.filePath, schema, opts);
+  const out = {
+    ...res,
+    entries: (res.entries || []).map((e) => slimTraceEntry(e, schema, includeRawBytes))
+  };
+  if (args.includeAnalytics) {
+    out.analytics = analyzeRecordTrace(args.filePath, schema, {});
+  }
+  return out;
 }
 
 function scanProtocol(args = {}) {
   if (!args.filePath) throw new Error('filePath is required');
   const schema = resolveSchema(args.schemaId, args.filePath, args.workspaceDir || null);
-  return scanProtocolPackets(args.filePath, schema, {
+  const includeRawBytes = Boolean(args.includeRawBytes);
+  const pageSize = Math.max(1, Math.min(parseIntArg(args.limit ?? args.pageSize, 50), 200));
+  const page = Math.max(0, parseIntArg(args.page, 0));
+  const res = scanProtocolPackets(args.filePath, schema, {
     anomaliesOnly: Boolean(args.anomaliesOnly),
     typeFilter: args.typeFilter || 'all',
-    limit: Math.max(1, Math.min(parseIntArg(args.limit, 50), 200))
+    page,
+    pageSize
   });
+  const out = {
+    ...res,
+    packets: (res.packets || []).map((p) => slimProtocolPacket(p, schema, includeRawBytes))
+  };
+  if (args.includeCorrelation) {
+    out.correlation = correlateProtocolPackets(args.filePath, schema, {});
+  }
+  return out;
+}
+
+function contextWindow(args = {}) {
+  if (!args.filePath) throw new Error('filePath is required');
+  const absFile = path.resolve(args.filePath);
+  const before = Math.max(0, Math.min(parseIntArg(args.before, 5), 50));
+  const after = Math.max(0, Math.min(parseIntArg(args.after, 2), 50));
+  const includeRawBytes = Boolean(args.includeRawBytes);
+
+  let schema = null;
+  if (args.schemaId) {
+    schema = resolveSchema(args.schemaId, absFile, args.workspaceDir || null);
+  } else {
+    const dirs = [path.dirname(absFile), path.dirname(path.dirname(absFile))];
+    if (args.workspaceDir) dirs.unshift(path.resolve(args.workspaceDir));
+    const {discoveredSchemas} = discoverWorkspaceConfigs(dirs);
+    const all = mergeSchemasByPrecedence(discoveredSchemas, getBuiltinSchemas());
+    schema = matchBestConfigForFile(absFile, all).matchedSchema;
+  }
+
+  const hasIdx = args.index !== undefined && args.index !== null && args.index !== '';
+  const hasOff = args.offset !== undefined && args.offset !== null && args.offset !== '';
+  const reqIdx = hasIdx ? Math.max(0, parseIntArg(args.index, 0)) : null;
+  const reqOff = hasOff ? Math.max(0, parseIntArg(args.offset, 0)) : null;
+
+  if (schema && schema.mode === 'record-trace') {
+    const entrySize = Math.max(1, schema.entrySize || 64);
+    const blockSize = schema.blockSize > 0 ? schema.blockSize : 0;
+    const entriesPerBlock = blockSize > 0 ? Math.floor(blockSize / entrySize) : 0;
+    let targetIdx = reqIdx;
+    if (targetIdx === null) {
+      const off = reqOff ?? 0;
+      if (blockSize > 0 && entriesPerBlock > 0) {
+        const blk = Math.floor(off / blockSize);
+        const slot = Math.min(entriesPerBlock - 1, Math.floor((off % blockSize) / entrySize));
+        targetIdx = blk * entriesPerBlock + slot;
+      } else {
+        targetIdx = Math.floor(off / entrySize);
+      }
+    }
+    const startIdx = Math.max(0, targetIdx - before);
+    const endIdx = targetIdx + after;
+    const pageSize = 200;
+    const firstPage = Math.floor(startIdx / pageSize);
+    const lastPage = Math.floor(endIdx / pageSize);
+    const collected = [];
+    for (let p = firstPage; p <= lastPage; p++) {
+      const r = queryRepeatEntries(absFile, schema, {page: p, pageSize, hideSkipped: false});
+      for (const e of r.entries || []) {
+        if (e.index >= startIdx && e.index <= endIdx) {
+          collected.push({...slimTraceEntry(e, schema, includeRawBytes), isTarget: e.index === targetIdx});
+        }
+      }
+    }
+    return {
+      mode: 'record-trace',
+      schemaId: schema.id,
+      targetIndex: targetIdx,
+      window: {before, after, startIndex: startIdx, endIndex: endIdx},
+      items: collected
+    };
+  }
+
+  if (schema && schema.mode === 'protocol-analyze') {
+    const pageSize = 200;
+    let targetIdx = reqIdx;
+    const allNeeded = [];
+    // Scan pages until we locate target (by offset or index) and collect [target-before..target+after]
+    for (let p = 0; p < 250; p++) {
+      const r = scanProtocolPackets(absFile, schema, {page: p, pageSize});
+      const pkts = r.packets || [];
+      if (pkts.length === 0) break;
+      if (targetIdx === null && reqOff !== null) {
+        const hit = pkts.find((pk) => reqOff >= pk.fileOffset && reqOff < pk.fileOffset + Math.max(1, pk.totalLength));
+        if (hit) targetIdx = hit.index;
+      }
+      allNeeded.push(...pkts);
+      const lastPktIdx = pkts[pkts.length - 1].index;
+      if (targetIdx !== null && lastPktIdx >= targetIdx + after) break;
+      if (p + 1 >= r.totalPages) break;
+    }
+    if (targetIdx === null) targetIdx = 0;
+    const startIdx = Math.max(0, targetIdx - before);
+    const endIdx = targetIdx + after;
+    const items = allNeeded
+                      .filter((pk) => pk.index >= startIdx && pk.index <= endIdx)
+                      .map((pk) => ({...slimProtocolPacket(pk, schema, includeRawBytes), isTarget: pk.index === targetIdx}));
+    return {
+      mode: 'protocol-analyze',
+      schemaId: schema.id,
+      targetIndex: targetIdx,
+      window: {before, after, startIndex: startIdx, endIndex: endIdx},
+      items
+    };
+  }
+
+  // Fallback for hex-editor / struct-view / registers: byte window around offset
+  const centerOff = reqOff ?? (reqIdx !== null ? reqIdx : 0);
+  const startOff = Math.max(0, centerOff - before * 16);
+  const len = Math.max(16, Math.min(4096, (before + after + 1) * 16));
+  const hexSlice = readHex({filePath: absFile, offset: startOff, length: len});
+  return {
+    mode: schema ? schema.mode : 'hex-editor',
+    schemaId: schema ? schema.id : null,
+    targetOffset: '0x' + centerOff.toString(16).toUpperCase().padStart(8, '0'),
+    window: {beforeBytes: centerOff - startOff, length: hexSlice.length},
+    ...hexSlice
+  };
 }
 
 function diffBaseline(args = {}) {
@@ -271,6 +467,7 @@ module.exports = {
   search,
   queryTrace,
   scanProtocol,
+  contextWindow,
   diffBaseline,
   listSchemas,
   validateSchemas

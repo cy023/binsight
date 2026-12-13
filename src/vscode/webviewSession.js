@@ -14,6 +14,8 @@ const {
   scanProtocolPacketsAsync
 } = require('../core/asyncScanner');
 const {PieceTable} = require('../core/pieceTable');
+const {analyzeRecordTrace} = require('../core/traceAnalytics');
+const {correlateProtocolPackets} = require('../core/protocolAnalytics');
 const {handleHexMessage} = require('./hexHandler');
 const {getWebviewHtml, getErrorWebviewHtml} = require('./webviewHtml');
 
@@ -242,8 +244,13 @@ async function setupBinsightWebview(context, panel, filePath, options = {}, call
     async queryRepeatEntries(msg) {
       const signal = createAbortSignal('trace');
       try {
+        const opts = msg.options || {};
         const result = await queryRepeatEntriesAsync(
-            baseFilePath, msg.schema, {...(msg.options || {}), patchOverlay: workingPatchOverlay, signal});
+            baseFilePath, msg.schema, {...opts, patchOverlay: workingPatchOverlay, signal});
+        if ((opts.page || 0) === 0 && fs.statSync(resolveBinaryPath(baseFilePath)).size <= 16 * 1024 * 1024) {
+          result.analytics = analyzeRecordTrace(
+              baseFilePath, msg.schema, {startOffset: opts.startOffset, patchOverlay: workingPatchOverlay});
+        }
         panel.webview.postMessage({type: 'repeatEntriesResult', result});
       } catch (err) {
         if (!err || !err.aborted) throw err;
@@ -253,8 +260,14 @@ async function setupBinsightWebview(context, panel, filePath, options = {}, call
     async scanProtocolPackets(msg) {
       const signal = createAbortSignal('protocol');
       try {
+        const opts = msg.options || {};
         const result = await scanProtocolPacketsAsync(
-            baseFilePath, msg.schema, {...(msg.options || {}), patchOverlay: workingPatchOverlay, signal});
+            baseFilePath, msg.schema, {...opts, patchOverlay: workingPatchOverlay, signal});
+        if ((opts.page || 0) === 0 && fs.statSync(resolveBinaryPath(baseFilePath)).size <= 16 * 1024 * 1024) {
+          result.correlation = correlateProtocolPackets(
+              baseFilePath, msg.schema,
+              {startOffset: opts.startOffset, patchOverlay: workingPatchOverlay, includePairMap: true});
+        }
         panel.webview.postMessage({type: 'protocolPacketsResult', result});
       } catch (err) {
         if (!err || !err.aborted) throw err;
