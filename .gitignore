@@ -6,3 +6,7 @@ samples/*.bak
 *.vsix
 binsight-cli-*.tgz
 .archify/
+.agents/
+.norn/
+tasks/
+docs/PLAN.md

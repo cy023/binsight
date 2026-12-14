@@ -1,3 +1,5 @@
+**English** | [繁體中文](README.zh-TW.md)
+
 # Binsight - Hardware Register, Struct & Protocol Binary Inspector (`v0.1.0`)
 
 **Binsight** is a zero-dependency, offline-first VS Code extension for inspecting, decoding, and patching **Register Maps, Struct Lists, 64MB+ Paged Repeat Structs, and Communication Protocol Diagrams (e.g., UFS UPIU)** from raw binaries (`*.bin` / `*.raw` / `*.dat`) or text hex files (`*.hex` / text-hex `*.txt`, including Intel HEX and free-form hex dumps).
@@ -110,6 +112,7 @@ python3 scripts/cli-pkg.py package # Rebuild binsight-cli-0.1.0.tgz
 
 For architecture details, schema governance, and development rules, see [AGENTS.md](AGENTS.md), [docs/SPEC.md](docs/SPEC.md), [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md), and [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md).
 
-## Acknowledgments
+## Contributors
 
-Built in collaboration with **Antigravity** (Google DeepMind) across architecture design, implementation, testing, and documentation.
+- [@cy023](https://github.com/cy023): Author and maintainer
+- **Antigravity** (Google DeepMind): Architecture design, implementation, testing, and documentation collaboration (credited via `Co-authored-by` trailers)
