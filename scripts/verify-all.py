@@ -90,16 +90,17 @@ def main() -> int:
     pkg = json.loads((ROOT_DIR / "package.json").read_text(encoding="utf-8"))
     version = pkg.get("version", "0.1.0")
 
-    run_step("1/5 Backend, CLI, MCP, Security & Async Worker Tests", [*node_cmd, "scripts/test-analyzer.js"], node_env)
-    run_step("2/5 Webview DOM / CSS / 5-Tab Initialization Tests", [*node_cmd, "scripts/test-webview.js"], node_env)
+    run_step("1/6 Backend, CLI, MCP, Security & Async Worker Tests", [*node_cmd, "scripts/test-analyzer.js"], node_env)
+    run_step("2/6 Webview DOM / CSS / 5-Tab Initialization Tests", [*node_cmd, "scripts/test-webview.js"], node_env)
+    run_step("3/6 Offline Schema Importer Tests (CSV, CMSIS-SVD, C Header)", [*node_cmd, "scripts/test-importer.js"], node_env)
 
-    run_step("3/5 Package & Verify Offline VSIX", [sys.executable, "scripts/vsix.py", "package"])
+    run_step("4/6 Package & Verify Offline VSIX", [sys.executable, "scripts/vsix.py", "package"])
     verify_vsix_archive(ROOT_DIR / f"binsight-{version}.vsix")
 
-    run_step("4/5 Package & Verify Standalone CLI/MCP Tarball", [sys.executable, "scripts/cli-pkg.py", "package"])
+    run_step("5/6 Package & Verify Standalone CLI/MCP Tarball", [sys.executable, "scripts/cli-pkg.py", "package"])
     verify_cli_tarball(ROOT_DIR / f"binsight-cli-{version}.tgz")
 
-    print("\n==> 5/5 End-to-End Isolated cli-pkg.py install & Live stdio MCP Smoke Test")
+    print("\n==> 6/6 End-to-End Isolated cli-pkg.py install & Live stdio MCP Smoke Test")
     with tempfile.TemporaryDirectory(prefix="binsight-verify-") as tmp:
         tmp_path = Path(tmp)
         prefix = tmp_path / "share"
