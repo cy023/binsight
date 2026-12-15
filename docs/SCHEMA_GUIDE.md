@@ -202,9 +202,14 @@ flowchart LR
 | **Layer 3** | `src/core/schemaValidator.js`（規則專項） | 載入／開檔／存檔／CLI | `when` 語法預檢（`RULE_EXPR_SYNTAX_ERROR`）、`when` 與 `field` 參照欄位存在性（`RULE_FIELD_NOT_FOUND`）、`op` 白名單（`RULE_UNKNOWN_OP`）、`{Field}` 訊息插值警告（`RULE_MSG_FIELD_UNKNOWN`）、`aiSummary` 欄位警告 |
 | **Layer 4** | `binsight schemas validate` + `src/vscode/schemaDiagnostics.js` + `scripts/verify-all.py` | CLI / CI / VS Code 開啟與存檔 | CLI 回傳非 0 exit code（支援 `--strict` 將 Warning 視為失敗）；VS Code 於開啟／存檔時標註精確行號至 Problems 面板並在側邊欄顯示 `Schema Errors`；CI 自動嚴格驗證全部內建範本 |
 
-### 常用驗證指令
+### 常用驗證與規格匯入指令
 
 ```bash
 binsight schemas validate schemas/ --strict --pretty   # 驗證指定檔案或目錄（CI 閘門）
 binsight schemas --verbose --show-dirs --pretty        # 檢視已載入清單、載入失敗錯誤與重複 ID 警告
+
+# 離線規格匯入（獨立腳本，轉換後自動執行 Schema 1.0 驗證）
+node scripts/import-schema.js regs.csv --base-address 0x40010000 --out reg-ip.binsight.json --strict
+node scripts/import-schema.js soc.svd --peripheral SPI0 --out reg-spi0.binsight.json --strict
+node scripts/import-schema.js header.h --struct TelemetryHeader --out struct-telemetry.binsight.json --strict
 ```

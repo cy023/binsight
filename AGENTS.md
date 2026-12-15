@@ -4,6 +4,7 @@ This repository implements **Binsight**, a zero-dependency, offline-first binary
 
 ## Schema Authoring Fast-Path (For AI Agents Extending `*.binsight.json`)
 - When asked ONLY to add or edit a `*.binsight.json` schema, read [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md) first (do NOT ingest the 4,200-line `schemas/protocol-ufs-upiu.binsight.json` as a template).
+- When converting existing CSV register tables, CMSIS-SVD XML, or C struct headers into Schema 1.0, use the standalone offline script `node scripts/import-schema.js <input> --strict` first instead of hand-transcribing offsets.
 - Always run strict validation before finishing: `binsight schemas validate <file> --strict` (or MCP tool `binsight_validate_schema` with `strict: true`), and verify decoding against a sample `.bin`/`.hex` with `binsight diagnose <sample>` when available.
 
 ## Hard Constraints
@@ -49,9 +50,11 @@ This repository implements **Binsight**, a zero-dependency, offline-first binary
 - **Keep DOM/CSS Clean**: Every static ID in `media/**/*.js` must exist in `media/webview.html`, and all `media/styles/*.css` files must remain brace-balanced.
 - **Schemas & Test Hygiene**: Built-in templates live in `schemas/` prefixed by mode (`struct-*`, `trace-*`, `protocol-*`, `reg-*`). Tests generate dynamic fixtures in `os.tmpdir()` and must never mutate `samples/`.
 
-## Verification Commands
+## Commit Scopes & Verification Commands
+- **Commit Scopes**: `core`, `cli`, `vscode`, `media`, `schemas`, `scripts`, `docs` (keep code and documentation in separate commits).
+
 ```bash
-python3 scripts/verify-all.py    # Runs 24 backend/CLI/MCP/validator/worker suites + Webview checks + VSIX/CLI packaging boundary + E2E install/validate/MCP smoke test
+python3 scripts/verify-all.py    # Runs 24 backend/CLI/MCP/validator/worker suites + Webview + importer tests + VSIX/CLI packaging boundary + E2E install/validate/MCP smoke test
 ```
 
 For complete system and schema specifications, see [docs/SPEC.md](docs/SPEC.md), [docs/SCHEMA_GUIDE.md](docs/SCHEMA_GUIDE.md), and [docs/AI_SCHEMA_AUTHORING.md](docs/AI_SCHEMA_AUTHORING.md).

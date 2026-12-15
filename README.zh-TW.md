@@ -101,10 +101,21 @@ MCP 用戶端設定範例（跨版本升級皆穩定）：
 - `~/.config/binsight/schemas/`（或 `$XDG_CONFIG_HOME/binsight/schemas`，Windows 為 `%APPDATA%\binsight\schemas`）
 - `BINSIGHT_SCHEMA_PATH` 列出的任何額外目錄（POSIX 以 `:` 分隔，Windows 以 `;` 分隔）
 
+### 離線 Schema 匯入腳本（CSV / CMSIS-SVD / C Header）
+
+使用獨立的零相依轉換腳本（不包進 VSIX 與 `binsight-cli`），直接把既有暫存器表或 C struct 標頭檔轉成通過嚴格驗證的 Schema 1.0 檔案：
+
+```bash
+node scripts/import-schema.js regs.csv --base-address 0x40010000 --out reg-my-ip.binsight.json --strict
+node scripts/import-schema.js soc.svd --peripheral SPI0 --out reg-spi0.binsight.json --strict
+node scripts/import-schema.js soc.svd --out-dir ~/.config/binsight/schemas --strict
+node scripts/import-schema.js telemetry.h --struct TelemetryHeader --out struct-telemetry.binsight.json --strict
+```
+
 ## 驗證與 AI 接續開發
 
 ```bash
-python3 scripts/verify-all.py      # Full verification: 24 backend/CLI/MCP/validator/worker suites, Webview, VSIX & CLI packaging + E2E validate/MCP smoke test
+python3 scripts/verify-all.py      # 完整驗證：24 項後端／CLI／MCP 測試、Webview、匯入腳本、VSIX 與 CLI 打包＋E2E MCP 實測
 npm test                           # Backend/CLI/MCP + Webview frontend checks
 python3 scripts/vsix.py package    # Rebuild binsight-0.1.0.vsix
 python3 scripts/cli-pkg.py package # Rebuild binsight-cli-0.1.0.tgz

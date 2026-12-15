@@ -101,10 +101,21 @@ Custom `*.binsight.json` files placed in the following locations are automatical
 - `~/.config/binsight/schemas/` (or `$XDG_CONFIG_HOME/binsight/schemas`, `%APPDATA%\binsight\schemas` on Windows)
 - Any extra directories listed in `BINSIGHT_SCHEMA_PATH` (`:` delimited on POSIX, `;` on Windows)
 
+### Offline Schema Importer (CSV / CMSIS-SVD / C Header)
+
+Convert existing hardware register tables or C struct headers directly into strict-validated Schema 1.0 files using the standalone zero-dependency script (not packaged in VSIX or `binsight-cli`):
+
+```bash
+node scripts/import-schema.js regs.csv --base-address 0x40010000 --out reg-my-ip.binsight.json --strict
+node scripts/import-schema.js soc.svd --peripheral SPI0 --out reg-spi0.binsight.json --strict
+node scripts/import-schema.js soc.svd --out-dir ~/.config/binsight/schemas --strict
+node scripts/import-schema.js telemetry.h --struct TelemetryHeader --out struct-telemetry.binsight.json --strict
+```
+
 ## Verification & AI Continuation
 
 ```bash
-python3 scripts/verify-all.py      # Full verification: 24 backend/CLI/MCP/validator/worker suites, Webview, VSIX & CLI packaging + E2E validate/MCP smoke test
+python3 scripts/verify-all.py      # Full verification: 24 backend/CLI/MCP suites, Webview, importer, VSIX & CLI packaging + E2E MCP smoke test
 npm test                           # Backend/CLI/MCP + Webview frontend checks
 python3 scripts/vsix.py package    # Rebuild binsight-0.1.0.vsix
 python3 scripts/cli-pkg.py package # Rebuild binsight-cli-0.1.0.tgz
