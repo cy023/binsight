@@ -65,7 +65,7 @@ function createMockDom() {
   return {html, els, makeEl};
 }
 
-function run() {
+async function run() {
   console.log('1. Checking HTML/CSS/JS DOM ID consistency & modular stylesheets...');
   const {els, makeEl} = createMockDom();
   const cssFiles = [
@@ -161,7 +161,7 @@ function run() {
 
   const {getBuiltinSchemas} = require(path.join(ROOT, 'src/core/registerParser'));
   const analyzer = require(path.join(ROOT, 'src/core/analyzer'));
-  const report = analyzer.analyzeFile(path.join(ROOT, 'samples/struct-telemetry.bin'));
+  const report = await analyzer.analyzeFile(path.join(ROOT, 'samples/struct-telemetry.bin'));
   report.schemas = getBuiltinSchemas();
   report.hexChunk = {offset: 0, bytes: new Array(128).fill(0x41)};
   global.__BINSIGHT_DATA__ = report;
@@ -169,8 +169,12 @@ function run() {
   for (const rel of jsFiles) require(path.join(ROOT, rel));
   assert(typeof global.window.BinsightMath?.evalFieldExpr === 'function', 'Shared codec must attach window.BinsightMath');
   assert(typeof global.window.BinsightRules?.evaluateStructRules === 'function', 'Shared rules must attach window.BinsightRules');
-  assert.strictEqual(els.get('sl-container').innerHTML, '', 'Struct View should defer rendering until activated');
-  console.log('   ✔ All 5 tabs initialized cleanly (shared codec + rules + lazy rendering verified)');
+  assert(
+      els.get('sl-container').innerHTML.includes('TELEMETRY'),
+      'Initial matched struct-view tab should render eagerly during init');
+  assert.strictEqual(els.get('segments-container').innerHTML, '', 'Non-initial Registers tab should defer rendering until activated');
+  assert.strictEqual(els.get('proto-diagram-wrap').innerHTML, '', 'Non-initial Protocol tab should defer rendering until activated');
+  console.log('   ✔ All 5 tabs initialized cleanly (shared codec + rules + eager initial / lazy non-initial rendering verified)');
 
   console.log('3. Testing Jump/Range parser, strict Read-Only, openSchemaInTab, and search highlight...');
   const {parseJumpOrRangeExpression} = Binsight.hexCodec;
@@ -229,6 +233,7 @@ function run() {
   ufsScan.correlation = correlateProtocolPackets(path.join(ROOT, 'samples/protocol-ufs-upiu.bin'), ufsSch, {includePairMap: true});
   assert(ufsScan.packets.length > 0, 'Sample UFS capture must have anomalous packets');
   Binsight.switchTab('tab-protocol-analyze');
+  els.get('proto-schema-select').value = 'builtin-protocol-ufs-upiu';
   dispatchWindowMessage({type: 'protocolPacketsResult', result: ufsScan});
   const protoDiagHtml = els.get('proto-diagram-wrap').innerHTML;
   assert(
@@ -244,6 +249,7 @@ function run() {
   traceScan.analytics = analyzeRecordTrace(path.join(ROOT, 'samples/trace-storage-72b-8k.bin'), traceSch, {});
   assert(traceScan.entries.length > 0, 'Sample Trace capture must have anomalous entries');
   Binsight.switchTab('tab-record-trace');
+  els.get('rs-schema-select').value = 'builtin-repeat-72b-8k';
   dispatchWindowMessage({type: 'repeatEntriesResult', result: traceScan});
   Binsight.modes.recordTrace.handleKeyDown({key: 'ArrowDown', preventDefault() {}});
   const traceDetailHtml = els.get('rs-detail-wrap').innerHTML;
@@ -438,4 +444,7 @@ function run() {
   }
 }
 
-run();
+run().catch((err) => {
+  console.error('❌ Webview test failed:', err);
+  process.exit(1);
+});
